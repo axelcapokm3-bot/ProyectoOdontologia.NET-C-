@@ -34,4 +34,23 @@ public class TratamientoInsumo
     {
         Insumo = insumo ?? throw new ArgumentNullException(nameof(insumo));
     }
+
+    public void VincularTratamiento(int tratamientoId)
+    {
+        if (tratamientoId <= 0)
+        {
+            throw new ArgumentException("El ID del tratamiento debe ser mayor a cero.", nameof(tratamientoId));
+        }
+
+        if (TratamientoId == 0)
+        {
+            TratamientoId = tratamientoId;
+            return;
+        }
+
+        if (TratamientoId != tratamientoId)
+        {
+            throw new InvalidOperationException("El insumo ya está vinculado a otro tratamiento.");
+        }
+    }
 }

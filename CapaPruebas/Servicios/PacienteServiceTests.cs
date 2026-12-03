@@ -19,27 +19,25 @@ using global::CapaAplicacion.Interfaces;
 public class PacienteServiceTests
 {
     private readonly Mock<IRepositorioPaciente> _mockRepositorio;
+    private readonly Mock<IRepositorioUsuario> _mockRepositorioUsuario;
     private readonly PacienteService _servicio;
 
     public PacienteServiceTests()
     {
         _mockRepositorio = new Mock<IRepositorioPaciente>();
+        _mockRepositorioUsuario = new Mock<IRepositorioUsuario>();
         _mockRepositorio
             .Setup(r => r.ObtenerTodos())
             .ReturnsAsync(new List<Paciente>());
-        _mockRepositorio
-            .Setup(r => r.IdAutoIncrementoSincrono())
-            .Returns(1);
         _servicio = new PacienteService(
             _mockRepositorio.Object,
-            Mock.Of<IRepositorioUsuario>(),
-            Mock.Of<IPasswordHasher>(),
+            _mockRepositorioUsuario.Object,
             new UnitOfWorkNulo());
     }
 
     private static PacienteDtoInput CrearPacienteDto(string email = "juan.perez@email.com", string telefono = "3515551234")
     {
-        return new PacienteDtoInput(1, "Juan", "Perez", email, new DateTime(1990, 5, 15), telefono);
+        return new PacienteDtoInput("Juan", "Perez", email, new DateTime(1990, 5, 15), telefono);
     }
 
     [Fact]
@@ -53,7 +51,38 @@ public class PacienteServiceTests
 
         // Assert
         _mockRepositorio.Verify(
-            r => r.AgregarPaciente(It.Is<Paciente>(p => p.Id == 1 && p.Email == "juan.perez@email.com")),
+            r => r.AgregarPaciente(It.Is<Paciente>(p => p.Nombre == "Juan" && p.Email == "juan.perez@email.com")),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task RegistrarPacienteAsync_SinCredenciales_NoCreaUsuarios()
+    {
+        // Act
+        await _servicio.RegistrarPacienteAsync(CrearPacienteDto());
+
+        // Assert
+        _mockRepositorioUsuario.Verify(r => r.AgregarAsync(It.IsAny<Usuario>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RegistrarPacienteAsync_ConUsuarioIdExistente_LoAsignaAlPaciente()
+    {
+        // Arrange
+        PacienteDtoInput dto = new PacienteDtoInput(
+            "Juan",
+            "Perez",
+            "juan.perez@email.com",
+            new DateTime(1990, 5, 15),
+            "3515551234",
+            usuarioId: 7);
+
+        // Act
+        await _servicio.RegistrarPacienteAsync(dto);
+
+        // Assert
+        _mockRepositorio.Verify(
+            r => r.AgregarPaciente(It.Is<Paciente>(p => p.UsuarioId == 7)),
             Times.Once);
     }
 

@@ -11,12 +11,6 @@ using CapaDominio.Entidades;
 public class RepositorioOdontologo : IRepositorioOdontologo
 {
     private readonly ConcurrentDictionary<int, Odontologo> _odontologos = new();
-    private int _contadorId = 0;
-
-    public RepositorioOdontologo()
-    {
-        SincronizarContadorInicial();
-    }
 
     public Task<IEnumerable<Odontologo>> ObtenerTodos()
     {
@@ -108,21 +102,4 @@ public class RepositorioOdontologo : IRepositorioOdontologo
         return Task.FromResult(_odontologos.TryRemove(id, out _));
     }
 
-    private void SincronizarContadorInicial()
-    {
-        int maximoId = 0;
-
-        foreach (int idExistente in _odontologos.Keys)
-        {
-            if (idExistente > maximoId)
-                maximoId = idExistente;
-        }
-
-        _contadorId = maximoId;
-    }
-
-    public int IdAutoIncrementoSincrono()
-    {
-        return Interlocked.Increment(ref _contadorId);
-    }
 }

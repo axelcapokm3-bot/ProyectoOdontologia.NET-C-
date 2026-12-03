@@ -21,9 +21,6 @@ public class TratamientoServiceTests
         _mockUnitOfWork = new Mock<IUnitOfWork>();
 
         _mockTratamientos
-            .Setup(r => r.IdAutoIncrementoSincrono())
-            .Returns(1);
-        _mockTratamientos
             .Setup(r => r.ObtenerTratamientoPorId(It.IsAny<int>()))
             .ReturnsAsync((Tratamiento?)null);
         _mockInsumos

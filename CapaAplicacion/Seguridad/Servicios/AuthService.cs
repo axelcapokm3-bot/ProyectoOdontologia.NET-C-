@@ -38,7 +38,7 @@ public class AuthService : IAuthService
             throw new InvalidOperationException("El email ya existe.");
 
         var usuario = new Usuario(
-            _repositorioUsuario.IdAutoIncrementoSincrono(),
+            0,
             request.NombreUsuario,
             request.Email,
             _passwordHasher.Hash(request.Password),
@@ -60,10 +60,8 @@ public class AuthService : IAuthService
 
         try
         {
-            int idUsuario = _repositorioUsuario.IdAutoIncrementoSincrono();
-
             Usuario usuario = Usuario.CrearParaRegistroPublico(
-                idUsuario,
+                0,
                 request.NombreUsuario,
                 request.Email,
                 _passwordHasher.Hash(request.Password));

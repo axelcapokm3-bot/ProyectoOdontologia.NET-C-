@@ -110,8 +110,8 @@ ORDER BY Nombre;";
         try
         {
             const string sql = @"
-INSERT INTO Odontologos (Id, UsuarioId, Nombre, Matricula, Especialidad, Telefono)
-VALUES (@Id, @UsuarioId, @Nombre, @Matricula, @Especialidad, @Telefono);";
+INSERT INTO Odontologos (UsuarioId, Nombre, Matricula, Especialidad, Telefono)
+VALUES (@UsuarioId, @Nombre, @Matricula, @Especialidad, @Telefono);";
 
             int filas = await _unitOfWork.Connection.ExecuteAsync(
                 new CommandDefinition(
@@ -120,7 +120,15 @@ VALUES (@Id, @UsuarioId, @Nombre, @Matricula, @Especialidad, @Telefono);";
                     _unitOfWork.Transaction));
 
             if (filas != 1)
-                throw new InvalidOperationException($"No se pudo insertar el odontólogo con ID {odontologo.Id}.");
+                throw new InvalidOperationException("No se pudo insertar el odontólogo.");
+
+            const string getIdSql = @"
+SELECT last_insert_rowid();";
+
+            int generatedId = await _unitOfWork.Connection.ExecuteScalarAsync<int>(
+                new CommandDefinition(getIdSql, transaction: _unitOfWork.Transaction));
+
+            odontologo.AsignarId(generatedId);
 
             if (transaccionPropia)
                 await _unitOfWork.CommitAsync();
@@ -192,17 +200,6 @@ WHERE Id = @Id;";
                 _unitOfWork.Transaction));
 
         return filas > 0;
-    }
-
-    public int IdAutoIncrementoSincrono()
-    {
-        const string sql = @"
-SELECT COALESCE(MAX(Id), 0) + 1
-FROM Odontologos;";
-
-        return _unitOfWork.Connection.ExecuteScalar<int>(
-            sql,
-            transaction: _unitOfWork.Transaction);
     }
 
     private static Odontologo Convertir(OdontologoRow fila)

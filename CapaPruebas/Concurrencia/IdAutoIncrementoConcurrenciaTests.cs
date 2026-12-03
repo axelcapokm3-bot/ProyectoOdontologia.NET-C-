@@ -1,100 +1,144 @@
 namespace ProyectoOdontologia.Tests.Concurrencia;
 
-using System.Collections.Concurrent;
-using CapaInfraestructura.Implementacion;
+using CapaDominio.Entidades;
+using CapaInfraestructura.Persistencia;
+using Dapper;
+using ProyectoOdontologia.Tests.Persistencia;
 
 /// <summary>
-/// Pruebas de concurrencia y thread-safety de la generacion atomica de IDs
-/// (patron Interlocked.Increment) de los cinco repositorios en memoria.
+/// Pruebas de generacion de IDs por SQLite (last_insert_rowid) en los
+/// repositorios persistentes, reemplazando los antiguos contadores en memoria.
 /// </summary>
 public class IdAutoIncrementoConcurrenciaTests
 {
-    private const int CantidadIds = 1000;
-
     [Fact]
-    public void IdAutoIncrementoSincrono_ParallelForGeneraMilIds_NoRepiteNingunId()
+    public async Task AgregarEntidades_AsignaIdsAutogeneradosPorSqlite()
     {
         // Arrange
-        RepositorioInsumos repositorio = new RepositorioInsumos();
-        ConcurrentBag<int> idsGenerados = new ConcurrentBag<int>();
+        await using SqliteTestDatabase baseDeDatos = new();
+        await baseDeDatos.InicializarAsync();
+        await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
 
-        // Act
-        Parallel.For(0, CantidadIds, _ =>
+        UsuarioRepositorySqlite usuarios = new(unitOfWork);
+        PacienteRepositorySqlite pacientes = new(unitOfWork);
+        OdontologoRepositorySqlite odontologos = new(unitOfWork);
+        InsumoRepositorySqlite insumos = new(unitOfWork);
+        TratamientoRepositorySqlite tratamientos = new(unitOfWork);
+        TurnoRepositorySqlite turnos = new(unitOfWork);
+
+        Usuario usuarioPaciente = new(0, "pac1", "pac1@example.com", "hash", RolUsuario.Paciente);
+        Usuario usuarioOdontologo = new(0, "odo1", "odo1@example.com", "hash", RolUsuario.Odontologo);
+
+        await usuarios.AgregarAsync(usuarioPaciente);
+        await usuarios.AgregarAsync(usuarioOdontologo);
+
+        Paciente paciente = new(
+            0,
+            "Ana",
+            "Gomez",
+            new DateTime(1990, 1, 1),
+            "555-0001",
+            "ana@example.com",
+            usuarioPaciente.Id);
+
+        await pacientes.AgregarPaciente(paciente);
+
+        Odontologo odontologo = new(
+            0,
+            "Carlos",
+            "MAT-001",
+            "Odontologia General",
+            "55500011",
+            usuarioOdontologo.Id);
+
+        await odontologos.AgregarOdontologo(odontologo);
+
+        Insumo insumo = new(0, "Anestesia", CategoriaInsumo.Anestesia, 100);
+        await insumos.AgregarInsumo(insumo);
+
+        Tratamiento tratamiento = new(
+            0,
+            "Limpieza",
+            5000m,
+            new List<TratamientoInsumo> { new TratamientoInsumo(0, insumo.Id, 1) });
+
+        await tratamientos.AgregarTratamiento(tratamiento);
+
+        foreach (TratamientoInsumo detalle in tratamiento.InsumosRequeridos)
         {
-            int id = repositorio.IdAutoIncrementoSincrono();
-            idsGenerados.Add(id);
-        });
+            Assert.Equal(tratamiento.Id, detalle.TratamientoId);
+        }
+
+        Turno turno = new(
+            0,
+            new DateTime(2026, 6, 1, 9, 0, 0),
+            new DateTime(2026, 6, 1, 10, 0, 0),
+            paciente.Id,
+            odontologo.Id,
+            tratamiento.Id);
+
+        // Act
+        int idTurno = await turnos.AgregarTurnoAsync(turno);
 
         // Assert
-        Assert.Equal(CantidadIds, idsGenerados.Count);
-        Assert.Equal(CantidadIds, idsGenerados.Distinct().Count());
+        Assert.Equal(1, usuarioPaciente.Id);
+        Assert.Equal(2, usuarioOdontologo.Id);
+        Assert.Equal(1, paciente.Id);
+        Assert.Equal(1, odontologo.Id);
+        Assert.Equal(1, insumo.Id);
+        Assert.Equal(1, tratamiento.Id);
+        Assert.Equal(1, turno.Id);
+        Assert.Equal(turno.Id, idTurno);
+
+        int relaciones = await unitOfWork.Connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM TratamientoInsumos WHERE TratamientoId = @Id;",
+            new { Id = tratamiento.Id });
+
+        Assert.Equal(1, relaciones);
     }
 
     [Fact]
-    public async Task IdAutoIncrementoSincrono_TaskWhenAllConcurrente_NoRepiteNingunId()
+    public async Task AgregarInsumos_GeneraIdsConsecutivos()
     {
         // Arrange
-        RepositorioPaciente repositorio = new RepositorioPaciente();
-        ConcurrentBag<int> idsGenerados = new ConcurrentBag<int>();
+        await using SqliteTestDatabase baseDeDatos = new();
+        await baseDeDatos.InicializarAsync();
+        await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
+        InsumoRepositorySqlite repositorio = new(unitOfWork);
+
+        Insumo primero = new(0, "Insumo Uno", CategoriaInsumo.Anestesia, 100);
+        Insumo segundo = new(0, "Insumo Dos", CategoriaInsumo.Descartable, 200);
+        Insumo tercero = new(0, "Insumo Tres", CategoriaInsumo.Instrumental, 300);
 
         // Act
-        Task[] tareas = Enumerable.Range(0, CantidadIds)
-            .Select(_ => Task.Run(() => idsGenerados.Add(repositorio.IdAutoIncrementoSincrono())))
-            .ToArray();
-
-        await Task.WhenAll(tareas);
+        await repositorio.AgregarInsumo(primero);
+        await repositorio.AgregarInsumo(segundo);
+        await repositorio.AgregarInsumo(tercero);
 
         // Assert
-        Assert.Equal(CantidadIds, idsGenerados.Count);
-        Assert.Equal(CantidadIds, idsGenerados.Distinct().Count());
+        Assert.Equal(1, primero.Id);
+        Assert.Equal(2, segundo.Id);
+        Assert.Equal(3, tercero.Id);
     }
 
     [Fact]
-    public void IdAutoIncrementoSincrono_TodosLosRepositorios_GeneranIdsUnicosPorInstancia()
+    public async Task AgregarInsumo_ConTransaccionExterna_AsignaIdAntesDelCommit()
     {
         // Arrange
-        RepositorioOdontologo odontologo = new RepositorioOdontologo();
-        RepositorioTratamiento tratamiento = new RepositorioTratamiento();
-        RepositorioTurnos turnos = new RepositorioTurnos();
+        await using SqliteTestDatabase baseDeDatos = new();
+        await baseDeDatos.InicializarAsync();
+        await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
+        InsumoRepositorySqlite repositorio = new(unitOfWork);
+        Insumo insumo = new(0, "Insumo Uno", CategoriaInsumo.Anestesia, 100);
 
         // Act
-        int idOdontologo1 = odontologo.IdAutoIncrementoSincrono();
-        int idTratamiento1 = tratamiento.IdAutoIncrementoSincrono();
-        int idTurno1 = turnos.IdAutoIncrementoSincrono();
+        await unitOfWork.IniciarTransaccionAsync();
+        await repositorio.AgregarInsumo(insumo);
 
         // Assert
-        Assert.Equal(1, idOdontologo1);
-        Assert.Equal(1, idTratamiento1);
-        Assert.Equal(1, idTurno1);
-    }
+        Assert.Equal(1, insumo.Id);
 
-    [Fact]
-    public void IdAutoIncrementoSincrono_PrimeraInvocacionEnRepositorioVacio_RetornaUno()
-    {
-        // Arrange
-        RepositorioInsumos repositorio = new RepositorioInsumos();
-
-        // Act
-        int primerId = repositorio.IdAutoIncrementoSincrono();
-
-        // Assert
-        Assert.Equal(1, primerId);
-    }
-
-    [Fact]
-    public void IdAutoIncrementoSincrono_InvocacionesSecuenciales_SonConsecutivas()
-    {
-        // Arrange
-        RepositorioInsumos repositorio = new RepositorioInsumos();
-
-        // Act
-        int primero = repositorio.IdAutoIncrementoSincrono();
-        int segundo = repositorio.IdAutoIncrementoSincrono();
-        int tercero = repositorio.IdAutoIncrementoSincrono();
-
-        // Assert
-        Assert.Equal(1, primero);
-        Assert.Equal(2, segundo);
-        Assert.Equal(3, tercero);
+        await unitOfWork.RollbackAsync();
+        Assert.Null(await repositorio.ObtenerInsumoPorId(insumo.Id));
     }
 }

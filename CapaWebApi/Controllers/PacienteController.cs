@@ -80,5 +80,18 @@ namespace CapaWebApi.Controllers
             }
             return NoContent();
         }
+
+        [HttpPatch("/api/Pacientes/{id:int}/vincular-usuario")]
+        [Authorize(Roles = "Admin,Recepcionista")]
+        public async Task<IActionResult> VincularUsuario(int id, [FromBody] VincularUsuarioRequestDto request)
+        {
+            if (request == null)
+            {
+                return BadRequest();
+            }
+
+            await _pacienteService.VincularUsuarioAsync(id, request.UsuarioId);
+            return NoContent();
+        }
     }
 }

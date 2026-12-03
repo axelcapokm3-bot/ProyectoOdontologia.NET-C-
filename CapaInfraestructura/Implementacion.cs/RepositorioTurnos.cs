@@ -12,12 +12,6 @@ using CapaDominio.Entidades;
 public class RepositorioTurnos : IRepositorioTurnos
 {
     private readonly ConcurrentDictionary<int, Turno> _turnos = new();
-    private int _contadorId = 0;
-
-    public RepositorioTurnos()
-    {
-        SincronizarContadorInicial();
-    }
 
     public Task<IEnumerable<Turno>> ObtenerTodos()
     {
@@ -111,24 +105,6 @@ public class RepositorioTurnos : IRepositorioTurnos
         return Task.FromResult(_turnos.TryRemove(id, out _));
     }
 
-    private void SincronizarContadorInicial()
-    {
-        int maximoId = 0;
-
-        foreach (int idExistente in _turnos.Keys)
-        {
-            if (idExistente > maximoId)
-                maximoId = idExistente;
-        }
-
-        _contadorId = maximoId;
-    }
-
-    public int IdAutoIncrementoSincrono()
-    {
-        return Interlocked.Increment(ref _contadorId);
-    }
-
     public Task<Turno?> ObtenerTurnoPorIdAsync(int id, CancellationToken cancellationToken = default)
     {
         return ObtenerTurnoPorId(id);
@@ -142,11 +118,6 @@ public class RepositorioTurnos : IRepositorioTurnos
             .ToList();
 
         return Task.FromResult(turnos);
-    }
-
-    public Task<int> ObtenerProximoIdAsync(CancellationToken cancellationToken = default)
-    {
-        return Task.FromResult(IdAutoIncrementoSincrono());
     }
 
     public async Task<int> AgregarTurnoAsync(Turno turno, CancellationToken cancellationToken = default)

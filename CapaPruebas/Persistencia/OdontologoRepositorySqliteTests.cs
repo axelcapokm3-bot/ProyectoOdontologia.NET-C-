@@ -5,7 +5,7 @@ using CapaInfraestructura.Persistencia;
 
 public class OdontologoRepositorySqliteTests
 {
-    private static Odontologo CrearOdontologo(int id, string nombre, string matricula)
+    private static Odontologo CrearOdontologo(int id, string nombre, string matricula, int usuarioId)
     {
         return new Odontologo(
             id,
@@ -13,7 +13,17 @@ public class OdontologoRepositorySqliteTests
             matricula,
             "Odontología general",
             "12345678",
-            5);
+            usuarioId);
+    }
+
+    private static async Task<Usuario> CrearUsuarioAsync(
+        UsuarioRepositorySqlite repositorio,
+        string nombreUsuario,
+        string email)
+    {
+        Usuario usuario = new Usuario(0, nombreUsuario, email, "hash", RolUsuario.Odontologo);
+        await repositorio.AgregarAsync(usuario);
+        return usuario;
     }
 
     [Fact]
@@ -24,16 +34,19 @@ public class OdontologoRepositorySqliteTests
         await baseDeDatos.InicializarAsync();
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         OdontologoRepositorySqlite repositorio = new OdontologoRepositorySqlite(unitOfWork);
-        Odontologo odontologo = CrearOdontologo(1, "Carlos", "MAT-001");
+        UsuarioRepositorySqlite usuarios = new UsuarioRepositorySqlite(unitOfWork);
+        Usuario usuario = await CrearUsuarioAsync(usuarios, "carlos", "carlos@example.com");
+        Odontologo odontologo = CrearOdontologo(0, "Carlos", "MAT-001", usuario.Id);
 
         // Act
         await repositorio.AgregarOdontologo(odontologo);
-        Odontologo? recuperado = await repositorio.ObtenerOdontologoPorId(1);
+        Odontologo? recuperado = await repositorio.ObtenerOdontologoPorId(odontologo.Id);
 
         // Assert
         Assert.NotNull(recuperado);
-        Assert.Equal(1, recuperado!.Id);
-        Assert.Equal(5, recuperado.UsuarioId);
+        Assert.True(odontologo.Id > 0);
+        Assert.Equal(odontologo.Id, recuperado!.Id);
+        Assert.Equal(usuario.Id, recuperado.UsuarioId);
         Assert.Equal("Carlos", recuperado.Nombre);
         Assert.Equal("MAT-001", recuperado.Matricula);
         Assert.Equal("Odontología general", recuperado.Especialidad);
@@ -48,16 +61,23 @@ public class OdontologoRepositorySqliteTests
         await baseDeDatos.InicializarAsync();
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         OdontologoRepositorySqlite repositorio = new OdontologoRepositorySqlite(unitOfWork);
+        UsuarioRepositorySqlite usuarios = new UsuarioRepositorySqlite(unitOfWork);
 
-        await repositorio.AgregarOdontologo(CrearOdontologo(1, "Carlos", "MAT-001"));
-        await repositorio.AgregarOdontologo(CrearOdontologo(2, "Laura", "MAT-002"));
+        Usuario usuarioUno = await CrearUsuarioAsync(usuarios, "carlos", "carlos@example.com");
+        Usuario usuarioDos = await CrearUsuarioAsync(usuarios, "laura", "laura@example.com");
+
+        Odontologo primero = CrearOdontologo(0, "Carlos", "MAT-001", usuarioUno.Id);
+        Odontologo segundo = CrearOdontologo(0, "Laura", "MAT-002", usuarioDos.Id);
+
+        await repositorio.AgregarOdontologo(primero);
+        await repositorio.AgregarOdontologo(segundo);
 
         // Act
         List<Odontologo> resultados = await repositorio.BuscarOdontologos("MAT-002");
 
         // Assert
         Odontologo unico = Assert.Single(resultados);
-        Assert.Equal(2, unico.Id);
+        Assert.Equal(segundo.Id, unico.Id);
     }
 
     [Fact]
@@ -68,21 +88,24 @@ public class OdontologoRepositorySqliteTests
         await baseDeDatos.InicializarAsync();
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         OdontologoRepositorySqlite repositorio = new OdontologoRepositorySqlite(unitOfWork);
-        await repositorio.AgregarOdontologo(CrearOdontologo(1, "Carlos", "MAT-001"));
+        UsuarioRepositorySqlite usuarios = new UsuarioRepositorySqlite(unitOfWork);
+        Usuario usuario = await CrearUsuarioAsync(usuarios, "carlos", "carlos@example.com");
+        Odontologo odontologo = CrearOdontologo(0, "Carlos", "MAT-001", usuario.Id);
+        await repositorio.AgregarOdontologo(odontologo);
 
         Odontologo actualizado = new Odontologo(
-            1,
+            odontologo.Id,
             "Carlos",
             "MAT-001",
             "Ortodoncia",
             "87654321",
-            5);
+            usuario.Id);
 
         // Act
         await repositorio.ActualizarOdontologo(actualizado);
-        Odontologo? recuperado = await repositorio.ObtenerOdontologoPorId(1);
-        bool eliminado = await repositorio.EliminarOdontologo(1);
-        Odontologo? despuesDeEliminar = await repositorio.ObtenerOdontologoPorId(1);
+        Odontologo? recuperado = await repositorio.ObtenerOdontologoPorId(odontologo.Id);
+        bool eliminado = await repositorio.EliminarOdontologo(odontologo.Id);
+        Odontologo? despuesDeEliminar = await repositorio.ObtenerOdontologoPorId(odontologo.Id);
 
         // Assert
         Assert.NotNull(recuperado);

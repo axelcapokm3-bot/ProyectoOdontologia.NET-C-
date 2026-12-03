@@ -45,7 +45,7 @@ public class TurnosServiceConcurrenciaTests
         TratamientoRepositorySqlite tratamientos = new TratamientoRepositorySqlite(unitOfWork);
         await tratamientos.AgregarTratamiento(
             new Tratamiento(
-                1,
+                0,
                 "Consulta",
                 1000m,
                 new List<TratamientoInsumo>(),
@@ -54,7 +54,7 @@ public class TurnosServiceConcurrenciaTests
         PacienteRepositorySqlite pacientes = new PacienteRepositorySqlite(unitOfWork);
         await pacientes.AgregarPaciente(
             new Paciente(
-                1,
+                0,
                 "Paciente",
                 "Concurrente",
                 new DateTime(1990, 1, 1),
@@ -64,7 +64,7 @@ public class TurnosServiceConcurrenciaTests
         OdontologoRepositorySqlite odontologos = new OdontologoRepositorySqlite(unitOfWork);
         await odontologos.AgregarOdontologo(
             new Odontologo(
-                1,
+                0,
                 "Odontologo Concurrente",
                 "MAT-1234",
                 "Odontologia General",

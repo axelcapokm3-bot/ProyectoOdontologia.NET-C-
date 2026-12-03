@@ -118,8 +118,8 @@ ORDER BY Nombre;";
         try
         {
             const string sql = @"
-INSERT INTO Insumos (Id, Nombre, Categoria, Stock, StockReservado, StockMinimo, PuntoPedido, StockSeguridad, StockMaximo)
-VALUES (@Id, @Nombre, @Categoria, @Stock, @StockReservado, @StockMinimo, @PuntoPedido, @StockSeguridad, @StockMaximo);";
+INSERT INTO Insumos (Nombre, Categoria, Stock, StockReservado, StockMinimo, PuntoPedido, StockSeguridad, StockMaximo)
+VALUES (@Nombre, @Categoria, @Stock, @StockReservado, @StockMinimo, @PuntoPedido, @StockSeguridad, @StockMaximo);";
 
             int filas = await _unitOfWork.Connection.ExecuteAsync(
                 new CommandDefinition(
@@ -128,7 +128,15 @@ VALUES (@Id, @Nombre, @Categoria, @Stock, @StockReservado, @StockMinimo, @PuntoP
                     _unitOfWork.Transaction));
 
             if (filas != 1)
-                throw new InvalidOperationException($"No se pudo insertar el insumo con ID {insumo.Id}.");
+                throw new InvalidOperationException("No se pudo insertar el insumo.");
+
+            const string getIdSql = @"
+SELECT last_insert_rowid();";
+
+            int generatedId = await _unitOfWork.Connection.ExecuteScalarAsync<int>(
+                new CommandDefinition(getIdSql, transaction: _unitOfWork.Transaction));
+
+            insumo.AsignarId(generatedId);
 
             if (transaccionPropia)
                 await _unitOfWork.CommitAsync();
@@ -210,17 +218,6 @@ WHERE Id = @Id;";
         return filas > 0;
     }
 
-    public int IdAutoIncrementoSincrono()
-    {
-        const string sql = @"
-SELECT COALESCE(MAX(Id), 0) + 1
-FROM Insumos;";
-
-        return _unitOfWork.Connection.ExecuteScalar<int>(
-            sql,
-            transaction: _unitOfWork.Transaction);
-    }
-
     private async Task<int?> ObtenerStockAsync(int id)
     {
         const string sql = @"
@@ -281,6 +278,14 @@ VALUES (@InsumoId, @TipoMovimiento, @Cantidad, @StockAnterior, @StockNuevo, @Fec
                     Motivo = movimiento.Motivo
                 },
                 _unitOfWork.Transaction));
+
+        const string getIdSql = @"
+SELECT last_insert_rowid();";
+
+        int generatedId = await _unitOfWork.Connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(getIdSql, transaction: _unitOfWork.Transaction));
+
+        movimiento.AsignarId(generatedId);
     }
 
     private static Insumo Convertir(InsumoRow fila)

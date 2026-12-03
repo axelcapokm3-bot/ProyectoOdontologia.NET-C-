@@ -153,25 +153,35 @@ ORDER BY TratamientoId, InsumoId;";
 
         bool transaccionPropia = !_unitOfWork.TransaccionActiva;
         if (transaccionPropia)
-            await _unitOfWork.IniciarTransaccionAsync();
+            await _unitOfWork.BeginTransactionAsync();
 
         try
         {
             const string sqlTratamiento = @"
-INSERT INTO Tratamientos (Id, Descripcion, Costo, DuracionEstimadaTicks)
-VALUES (@Id, @Descripcion, @Costo, @DuracionEstimadaTicks);";
+INSERT INTO Tratamientos (Descripcion, Costo, DuracionEstimadaTicks)
+VALUES (@Descripcion, @Costo, @DuracionEstimadaTicks);";
 
-            await _unitOfWork.Connection.ExecuteAsync(
+            int filas = await _unitOfWork.Connection.ExecuteAsync(
                 new CommandDefinition(
                     sqlTratamiento,
                     new
                     {
-                        tratamiento.Id,
                         tratamiento.Descripcion,
                         Costo = tratamiento.Costo.ToString(CultureInfo.InvariantCulture),
                         DuracionEstimadaTicks = tratamiento.DuracionEstimada.Ticks
                     },
                     _unitOfWork.Transaction));
+
+            if (filas != 1)
+                throw new InvalidOperationException("No se pudo insertar el tratamiento.");
+
+            const string getIdSql = @"
+SELECT last_insert_rowid();";
+
+            int generatedId = await _unitOfWork.Connection.ExecuteScalarAsync<int>(
+                new CommandDefinition(getIdSql, transaction: _unitOfWork.Transaction));
+
+            tratamiento.AsignarId(generatedId);
 
             await InsertarInsumosAsync(tratamiento, CancellationToken.None);
 
@@ -193,7 +203,7 @@ VALUES (@Id, @Descripcion, @Costo, @DuracionEstimadaTicks);";
 
         bool transaccionPropia = !_unitOfWork.TransaccionActiva;
         if (transaccionPropia)
-            await _unitOfWork.IniciarTransaccionAsync();
+            await _unitOfWork.BeginTransactionAsync();
 
         try
         {
@@ -256,17 +266,6 @@ WHERE Id = @Id;";
             new CommandDefinition(sql, new { Id = id }, _unitOfWork.Transaction));
 
         return filas > 0;
-    }
-
-    public int IdAutoIncrementoSincrono()
-    {
-        const string sql = @"
-SELECT COALESCE(MAX(Id), 0) + 1
-FROM Tratamientos;";
-
-        return _unitOfWork.Connection.ExecuteScalar<int>(
-            sql,
-            transaction: _unitOfWork.Transaction);
     }
 
     public Task<Tratamiento?> ObtenerTratamientoPorIdAsync(int id, CancellationToken cancellationToken = default)

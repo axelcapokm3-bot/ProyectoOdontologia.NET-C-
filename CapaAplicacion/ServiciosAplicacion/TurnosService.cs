@@ -76,9 +76,8 @@ public class TurnosService : ITurnosService
                 inicio.Date,
                 cancellationToken);
 
-            int nuevoId = await _repositorioTurnos.ObtenerProximoIdAsync(cancellationToken);
             Turno turno = new Turno(
-                nuevoId,
+                0,
                 inicio,
                 fin,
                 nuevoTurno.PacienteId,
@@ -142,9 +141,8 @@ public class TurnosService : ITurnosService
                 inicio.Date,
                 cancellationToken);
 
-            int nuevoId = await _repositorioTurnos.ObtenerProximoIdAsync(cancellationToken);
             Turno turno = new Turno(
-                nuevoId,
+                0,
                 inicio,
                 fin,
                 paciente.Id,
@@ -306,39 +304,70 @@ public class TurnosService : ITurnosService
         if (turnoDto == null)
             throw new ArgumentNullException(nameof(turnoDto));
 
-        await _unitOfWork.BeginTransactionAsync();
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
 
-        IEnumerable<Turno> turnosOdontologo = await _repositorioTurnos.ObtenerTodos();
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
-        int nuevoId = _repositorioTurnos.IdAutoIncrementoSincrono();
-
-        Turno nuevoTurno = new Turno(
-            nuevoId,
-            turnoDto.FechaHoraInicio,
-            turnoDto.FechaHoraFin,
-            turnoDto.PacienteId,
-            turnoDto.OdontologoId,
-            turnoDto.TratamientoId);
-
-        AgendaDiaria agendaDelDia = new AgendaDiaria(
-            nuevoTurno.OdontologoId,
-            nuevoTurno.FechaHoraInicio.Date,
-            new List<Turno>());
-
-        foreach (Turno turnoExistente in turnosOdontologo)
+        try
         {
-            if (turnoExistente.OdontologoId == nuevoTurno.OdontologoId &&
-                turnoExistente.FechaHoraInicio.Date == nuevoTurno.FechaHoraInicio.Date &&
-                turnoExistente.Estado != EstadoTurno.Cancelado)
+            Tratamiento? tratamiento = await _repositorioTratamiento.ObtenerTratamientoPorId(turnoDto.TratamientoId);
+
+            if (tratamiento == null)
+                throw new TratamientoNoEncontradoException(turnoDto.TratamientoId);
+
+            Paciente? paciente = await _repositorioPaciente.ObtenerPacientePorId(turnoDto.PacienteId);
+
+            if (paciente == null)
+                throw new PacienteNoEncontradoException(turnoDto.PacienteId);
+
+            if (_repositorioOdontologo == null)
+                throw new InvalidOperationException("No se configuró el repositorio de odontólogos.");
+
+            Odontologo? odontologo = await _repositorioOdontologo.ObtenerOdontologoPorId(turnoDto.OdontologoId);
+
+            if (odontologo == null)
+                throw new OdontologoNoEncontradoException(turnoDto.OdontologoId);
+
+            IEnumerable<Turno> turnosOdontologo = await _repositorioTurnos.ObtenerTodos();
+
+            Turno nuevoTurno = new Turno(
+                0,
+                turnoDto.FechaHoraInicio,
+                turnoDto.FechaHoraFin,
+                turnoDto.PacienteId,
+                turnoDto.OdontologoId,
+                turnoDto.TratamientoId);
+
+            AgendaDiaria agendaDelDia = new AgendaDiaria(
+                nuevoTurno.OdontologoId,
+                nuevoTurno.FechaHoraInicio.Date,
+                new List<Turno>());
+
+            foreach (Turno turnoExistente in turnosOdontologo)
             {
-                agendaDelDia.AgregarTurno(turnoExistente);
+                if (turnoExistente.OdontologoId == nuevoTurno.OdontologoId &&
+                    turnoExistente.FechaHoraInicio.Date == nuevoTurno.FechaHoraInicio.Date &&
+                    turnoExistente.Estado != EstadoTurno.Cancelado)
+                {
+                    agendaDelDia.AgregarTurno(turnoExistente);
+                }
             }
+
+            agendaDelDia.ValidarDisponibilidad(nuevoTurno);
+
+            await _repositorioTurnos.AgregarTurno(nuevoTurno);
+
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
         }
+        catch
+        {
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
 
-        agendaDelDia.ValidarDisponibilidad(nuevoTurno);
-
-        await _repositorioTurnos.AgregarTurno(nuevoTurno);
-        await _unitOfWork.CommitAsync();
+            throw;
+        }
     }
 
     public async Task<TurnoDtoOutput> ObtenerTurnoPorIdAsync(int id)

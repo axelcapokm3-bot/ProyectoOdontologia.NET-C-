@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS Pacientes (
     Apellido TEXT NOT NULL,
     FechaNacimiento TEXT NOT NULL,
     Telefono TEXT NOT NULL,
-    Email TEXT NOT NULL
+    Email TEXT NOT NULL,
+    FOREIGN KEY (UsuarioId) REFERENCES Usuarios (Id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS Odontologos (
@@ -26,7 +27,8 @@ CREATE TABLE IF NOT EXISTS Odontologos (
     Nombre TEXT NOT NULL,
     Matricula TEXT NOT NULL,
     Especialidad TEXT NOT NULL,
-    Telefono TEXT NOT NULL
+    Telefono TEXT NOT NULL,
+    FOREIGN KEY (UsuarioId) REFERENCES Usuarios (Id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS Insumos (
@@ -125,9 +127,6 @@ CREATE INDEX IF NOT EXISTS IX_Tratamientos_Descripcion
 CREATE INDEX IF NOT EXISTS IX_Pacientes_Apellido_Nombre
     ON Pacientes (Apellido, Nombre);
 
-CREATE INDEX IF NOT EXISTS IX_Odontologos_Matricula
-    ON Odontologos (Matricula);
-
 CREATE INDEX IF NOT EXISTS IX_Insumos_Categoria
     ON Insumos (Categoria);
 
@@ -157,7 +156,11 @@ CREATE INDEX IF NOT EXISTS IX_RefreshTokens_UsuarioId
 
             await connection.ExecuteAsync(command);
 
-            await MigrarTelefonoOdontologosAsync(connection, transaction, cancellationToken);
+            await SanearVinculosUsuarioAsync(connection, transaction, cancellationToken);
+
+            await AsegurarClavesForaneasPacientesAsync(connection, transaction, cancellationToken);
+
+            await AsegurarEsquemaOdontologosAsync(connection, transaction, cancellationToken);
 
             CommandDefinition consultaColumna = new CommandDefinition(
                 "SELECT COUNT(*) FROM pragma_table_info('Insumos') WHERE name = 'StockMinimo';",
@@ -186,6 +189,8 @@ CREATE INDEX IF NOT EXISTS IX_RefreshTokens_UsuarioId
             await MigrarTratamientoInsumosAsync(connection, transaction, cancellationToken);
 
             await AsegurarClavesForaneasTurnosAsync(connection, transaction);
+
+            await AsegurarIndicesUnicosAsync(connection, transaction, cancellationToken);
 
             await SembrarAdminAsync(connection, transaction, passwordAdmin, cancellationToken);
 
@@ -233,7 +238,99 @@ VALUES ('admin', 'admin@local.com', @PasswordHash, 4, 1);",
         await connection.ExecuteAsync(insertarAdmin);
     }
 
-    private static async Task MigrarTelefonoOdontologosAsync(
+    private static async Task SanearVinculosUsuarioAsync(
+        IDbConnection connection,
+        IDbTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        const string saneamientoSql = @"
+UPDATE Pacientes
+SET UsuarioId = NULL
+WHERE UsuarioId IS NOT NULL
+  AND UsuarioId NOT IN (SELECT Id FROM Usuarios);
+
+UPDATE Pacientes
+SET UsuarioId = NULL
+WHERE UsuarioId IS NOT NULL
+  AND Id NOT IN (
+      SELECT MIN(Id)
+      FROM Pacientes
+      WHERE UsuarioId IS NOT NULL
+      GROUP BY UsuarioId
+  );
+
+UPDATE Odontologos
+SET UsuarioId = NULL
+WHERE UsuarioId IS NOT NULL
+  AND UsuarioId NOT IN (SELECT Id FROM Usuarios);
+
+UPDATE Odontologos
+SET UsuarioId = NULL
+WHERE UsuarioId IS NOT NULL
+  AND Id NOT IN (
+      SELECT MIN(Id)
+      FROM Odontologos
+      WHERE UsuarioId IS NOT NULL
+      GROUP BY UsuarioId
+  );";
+
+        CommandDefinition saneamiento = new CommandDefinition(
+            saneamientoSql,
+            transaction: transaction,
+            cancellationToken: cancellationToken);
+
+        await connection.ExecuteAsync(saneamiento);
+    }
+
+    private static async Task AsegurarClavesForaneasPacientesAsync(
+        IDbConnection connection,
+        IDbTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        bool referenciaUsuarios = await TieneClaveForaneaAsync(
+            connection,
+            transaction,
+            "Pacientes",
+            "Usuarios",
+            cancellationToken);
+
+        if (referenciaUsuarios)
+            return;
+
+        const string migracionSql = @"
+DROP TABLE IF EXISTS Pacientes_Nuevo;
+
+CREATE TABLE Pacientes_Nuevo (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    UsuarioId INTEGER NULL,
+    Nombre TEXT NOT NULL,
+    Apellido TEXT NOT NULL,
+    FechaNacimiento TEXT NOT NULL,
+    Telefono TEXT NOT NULL,
+    Email TEXT NOT NULL,
+    FOREIGN KEY (UsuarioId) REFERENCES Usuarios (Id) ON DELETE SET NULL
+);
+
+INSERT INTO Pacientes_Nuevo (Id, UsuarioId, Nombre, Apellido, FechaNacimiento, Telefono, Email)
+SELECT Id, UsuarioId, Nombre, Apellido, FechaNacimiento, Telefono, Email
+FROM Pacientes;
+
+DROP TABLE Pacientes;
+
+ALTER TABLE Pacientes_Nuevo RENAME TO Pacientes;
+
+CREATE INDEX IF NOT EXISTS IX_Pacientes_Apellido_Nombre
+    ON Pacientes (Apellido, Nombre);";
+
+        CommandDefinition migracion = new CommandDefinition(
+            migracionSql,
+            transaction: transaction,
+            cancellationToken: cancellationToken);
+
+        await connection.ExecuteAsync(migracion);
+    }
+
+    private static async Task AsegurarEsquemaOdontologosAsync(
         IDbConnection connection,
         IDbTransaction transaction,
         CancellationToken cancellationToken)
@@ -263,7 +360,17 @@ VALUES ('admin', 'admin@local.com', @PasswordHash, 4, 1);",
             }
         }
 
-        if (!tablaExiste || telefonoEsTexto)
+        if (!tablaExiste)
+            return;
+
+        bool referenciaUsuarios = await TieneClaveForaneaAsync(
+            connection,
+            transaction,
+            "Odontologos",
+            "Usuarios",
+            cancellationToken);
+
+        if (telefonoEsTexto && referenciaUsuarios)
             return;
 
         const string migracionSql = @"
@@ -275,7 +382,8 @@ CREATE TABLE Odontologos_Nuevo (
     Nombre TEXT NOT NULL,
     Matricula TEXT NOT NULL,
     Especialidad TEXT NOT NULL,
-    Telefono TEXT NOT NULL
+    Telefono TEXT NOT NULL,
+    FOREIGN KEY (UsuarioId) REFERENCES Usuarios (Id) ON DELETE SET NULL
 );
 
 INSERT INTO Odontologos_Nuevo (Id, UsuarioId, Nombre, Matricula, Especialidad, Telefono)
@@ -295,6 +403,55 @@ CREATE INDEX IF NOT EXISTS IX_Odontologos_Matricula
             cancellationToken: cancellationToken);
 
         await connection.ExecuteAsync(migracion);
+    }
+
+    private static async Task AsegurarIndicesUnicosAsync(
+        IDbConnection connection,
+        IDbTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        const string indicesSql = @"
+CREATE UNIQUE INDEX IF NOT EXISTS IX_Pacientes_UsuarioId
+    ON Pacientes (UsuarioId) WHERE UsuarioId IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS IX_Pacientes_Email_Unico
+    ON Pacientes (Email COLLATE NOCASE);
+
+CREATE UNIQUE INDEX IF NOT EXISTS IX_Odontologos_UsuarioId
+    ON Odontologos (UsuarioId) WHERE UsuarioId IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS IX_Odontologos_Matricula_Unico
+    ON Odontologos (Matricula COLLATE NOCASE);";
+
+        CommandDefinition indices = new CommandDefinition(
+            indicesSql,
+            transaction: transaction,
+            cancellationToken: cancellationToken);
+
+        await connection.ExecuteAsync(indices);
+    }
+
+    private static async Task<bool> TieneClaveForaneaAsync(
+        IDbConnection connection,
+        IDbTransaction transaction,
+        string tabla,
+        string tablaReferenciada,
+        CancellationToken cancellationToken)
+    {
+        CommandDefinition consulta = new CommandDefinition(
+            $"PRAGMA foreign_key_list('{tabla}');",
+            transaction: transaction,
+            cancellationToken: cancellationToken);
+
+        IEnumerable<FilaClaveForanea> filas = await connection.QueryAsync<FilaClaveForanea>(consulta);
+
+        foreach (FilaClaveForanea fila in filas)
+        {
+            if (string.Equals(fila.Table, tablaReferenciada, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 
     private static async Task MigrarTratamientoInsumosAsync(

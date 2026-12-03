@@ -2,7 +2,6 @@ namespace ProyectoOdontologia.Tests.Fakes;
 
 using global::CapaAplicacion.Interfaces;
 using CapaDominio.Entidades;
-using System.Threading;
 
 /// <summary>
 /// Fake manual de <see cref="IRepositorioInsumos"/>.
@@ -13,7 +12,7 @@ using System.Threading;
 public class FakeRepositorioInsumos : IRepositorioInsumos
 {
     private readonly Dictionary<int, Insumo> _insumos = new();
-    private int _contadorId = 0;
+    private int _ultimoId = 0;
 
     public Task<IEnumerable<Insumo>> ObtenerTodos()
     {
@@ -58,6 +57,16 @@ public class FakeRepositorioInsumos : IRepositorioInsumos
 
     public Task AgregarInsumo(Insumo insumo)
     {
+        if (insumo.Id == 0)
+        {
+            _ultimoId++;
+            insumo.AsignarId(_ultimoId);
+        }
+        else if (insumo.Id > _ultimoId)
+        {
+            _ultimoId = insumo.Id;
+        }
+
         _insumos.Add(insumo.Id, insumo);
         return Task.CompletedTask;
     }
@@ -76,10 +85,5 @@ public class FakeRepositorioInsumos : IRepositorioInsumos
     public Task<bool> EliminarInsumo(int id)
     {
         return Task.FromResult(_insumos.Remove(id));
-    }
-
-    public int IdAutoIncrementoSincrono()
-    {
-        return Interlocked.Increment(ref _contadorId);
     }
 }

@@ -14,18 +14,15 @@ public class PacienteService : IPacienteService
 {
     private readonly IRepositorioPaciente _repositorioPaciente;
     private readonly IRepositorioUsuario? _repositorioUsuario;
-    private readonly IPasswordHasher? _passwordHasher;
     private readonly IUnitOfWork _unitOfWork;
 
     public PacienteService(
         IRepositorioPaciente repositorioPaciente,
         IRepositorioUsuario repositorioUsuario,
-        IPasswordHasher passwordHasher,
         IUnitOfWork unitOfWork)
     {
         _repositorioPaciente = repositorioPaciente;
         _repositorioUsuario = repositorioUsuario;
-        _passwordHasher = passwordHasher;
         _unitOfWork = unitOfWork;
     }
 
@@ -36,12 +33,10 @@ public class PacienteService : IPacienteService
             throw new ArgumentException("El nombre del paciente contiene caracteres no válidos o está vacío.");
         }
 
-        if (!string.IsNullOrWhiteSpace(paciente.Password) && paciente.Password.Length < 8)
-        {
-            throw new ArgumentException("La contraseña debe tener al menos 8 caracteres.");
-        }
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
 
-        await _unitOfWork.BeginTransactionAsync();
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
         try
         {
@@ -66,27 +61,14 @@ public class PacienteService : IPacienteService
 
             await _repositorioPaciente.AgregarPaciente(nuevoPaciente);
 
-            if (paciente.UsuarioId is null && !string.IsNullOrWhiteSpace(paciente.NombreUsuario) && !string.IsNullOrWhiteSpace(paciente.Password))
-            {
-                int usuarioId = await CrearUsuarioPacienteAsync(paciente.NombreUsuario, paciente.Email, paciente.Password);
-
-                Paciente vinculado = new Paciente(
-                    nuevoPaciente.Id,
-                    paciente.Nombre,
-                    paciente.Apellido,
-                    paciente.FechaNacimiento,
-                    paciente.Telefono,
-                    paciente.Email,
-                    usuarioId);
-
-                await _repositorioPaciente.ActualizarPaciente(vinculado);
-            }
-
-            await _unitOfWork.CommitAsync();
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
         }
         catch
         {
-            await _unitOfWork.RollbackAsync();
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
+
             throw;
         }
     }
@@ -178,7 +160,10 @@ public class PacienteService : IPacienteService
 
     public async Task ActualizarPacienteAsync(int id, PacienteDtoInput pacienteEditado)
     {
-        await _unitOfWork.BeginTransactionAsync();
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
+
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
         try
         {
@@ -209,18 +194,25 @@ public class PacienteService : IPacienteService
             }
 
             await _repositorioPaciente.ActualizarPaciente(pacienteModificado);
-            await _unitOfWork.CommitAsync();
+
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
         }
         catch
         {
-            await _unitOfWork.RollbackAsync();
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
+
             throw;
         }
     }
 
     public async Task<bool> EliminarPacienteAsync(int id)
     {
-        await _unitOfWork.BeginTransactionAsync();
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
+
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
         try
         {
@@ -238,44 +230,84 @@ public class PacienteService : IPacienteService
                 throw new PacienteNoEncontradoException(id);
             }
 
-            await _unitOfWork.CommitAsync();
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
 
             return true;
         }
         catch
         {
-            await _unitOfWork.RollbackAsync();
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
+
             throw;
         }
     }
 
-    private async Task<int> CrearUsuarioPacienteAsync(string nombreUsuario, string email, string password)
+    public async Task VincularUsuarioAsync(int pacienteId, int usuarioId)
     {
-        if (_repositorioUsuario is null || _passwordHasher is null)
+        if (pacienteId <= 0)
         {
-            throw new InvalidOperationException("El registro automático de usuario no está configurado.");
+            throw new ArgumentException("El ID del paciente debe ser un número positivo.", nameof(pacienteId));
         }
 
-        if (await _repositorioUsuario.ObtenerPorNombreUsuarioAsync(nombreUsuario) is not null)
+        if (usuarioId <= 0)
         {
-            throw new InvalidOperationException("El nombre de usuario ya existe.");
+            throw new ArgumentException("El ID del usuario debe ser un número positivo.", nameof(usuarioId));
         }
 
-        if (await _repositorioUsuario.ObtenerPorEmailAsync(email) is not null)
+        if (_repositorioUsuario is null)
         {
-            throw new InvalidOperationException("El email de usuario ya existe.");
+            throw new InvalidOperationException("El repositorio de usuarios no está configurado.");
         }
 
-        Usuario usuario = new Usuario(
-            _repositorioUsuario.IdAutoIncrementoSincrono(),
-            nombreUsuario,
-            email,
-            _passwordHasher.Hash(password),
-            RolUsuario.Paciente);
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
 
-        await _repositorioUsuario.AgregarAsync(usuario);
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
-        return usuario.Id;
+        try
+        {
+            Paciente? paciente = await _repositorioPaciente.ObtenerPacientePorId(pacienteId);
+
+            if (paciente is null)
+            {
+                throw new PacienteNoEncontradoException(pacienteId);
+            }
+
+            Usuario? usuario = await _repositorioUsuario.ObtenerPorIdAsync(usuarioId);
+
+            if (usuario is null)
+            {
+                throw new DomainException($"No se encontró el usuario con ID {usuarioId}.");
+            }
+
+            if (usuario.Rol != RolUsuario.Paciente)
+            {
+                throw new DomainException("El usuario debe tener el rol Paciente para vincularse a un paciente.");
+            }
+
+            Paciente? pacienteDelUsuario = await _repositorioPaciente.ObtenerPacientePorUsuarioIdAsync(usuarioId);
+
+            if (pacienteDelUsuario is not null && pacienteDelUsuario.Id != pacienteId)
+            {
+                throw new DomainException("El usuario ya está vinculado a otro paciente.");
+            }
+
+            paciente.VincularUsuario(usuarioId);
+
+            await _repositorioPaciente.VincularUsuarioAsync(pacienteId, usuarioId);
+
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
+        }
+        catch
+        {
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
+
+            throw;
+        }
     }
 
 }

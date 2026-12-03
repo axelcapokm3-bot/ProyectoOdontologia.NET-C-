@@ -36,11 +36,13 @@ public class OdontologoService : IOdontologoService
             throw new ArgumentException("La matrícula ya está registrada o es inválida.");
         }
 
-        await _unitOfWork.BeginTransactionAsync();
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
+
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
         try
         {
-            int idOdontologo = _repositorioOdontologo.IdAutoIncrementoSincrono();
             int? usuarioId = odontologo.UsuarioId;
 
             if (usuarioId is null && !string.IsNullOrWhiteSpace(odontologo.NombreUsuario) && !string.IsNullOrWhiteSpace(odontologo.Password))
@@ -49,7 +51,7 @@ public class OdontologoService : IOdontologoService
             }
 
             Odontologo nuevoOdontologo = new Odontologo(
-                idOdontologo,
+                0,
                 odontologo.Nombre,
                 odontologo.Matricula,
                 odontologo.Especialidad,
@@ -57,11 +59,15 @@ public class OdontologoService : IOdontologoService
                 usuarioId);
 
             await _repositorioOdontologo.AgregarOdontologo(nuevoOdontologo);
-            await _unitOfWork.CommitAsync();
+
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
         }
         catch
         {
-            await _unitOfWork.RollbackAsync();
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
+
             throw;
         }
     }
@@ -99,7 +105,10 @@ public class OdontologoService : IOdontologoService
 
     public async Task ActualizarOdontologoAsync(int id, OdontologoInputDto odontologoDto)
     {
-        await _unitOfWork.BeginTransactionAsync();
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
+
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
         try
         {
@@ -119,18 +128,25 @@ public class OdontologoService : IOdontologoService
                 odontologoDto.UsuarioId);
 
             await _repositorioOdontologo.ActualizarOdontologo(odontologoActualizado);
-            await _unitOfWork.CommitAsync();
+
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
         }
         catch
         {
-            await _unitOfWork.RollbackAsync();
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
+
             throw;
         }
     }
 
     public async Task<bool> EliminarOdontologoAsync(int id)
     {
-        await _unitOfWork.BeginTransactionAsync();
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
+
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
         try
         {
@@ -148,13 +164,16 @@ public class OdontologoService : IOdontologoService
                 throw new OdontologoNoEncontradoException(id);
             }
 
-            await _unitOfWork.CommitAsync();
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
 
             return true;
         }
         catch
         {
-            await _unitOfWork.RollbackAsync();
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
+
             throw;
         }
     }
@@ -197,7 +216,7 @@ public class OdontologoService : IOdontologoService
         }
 
         Usuario usuario = new Usuario(
-            _repositorioUsuario.IdAutoIncrementoSincrono(),
+            0,
             nombreUsuario,
             email,
             _passwordHasher.Hash(password),

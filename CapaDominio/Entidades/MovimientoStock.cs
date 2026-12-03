@@ -13,6 +13,21 @@ public class MovimientoStock
     public DateTime FechaHora { get; private set; }
     public string Motivo { get; private set; }
 
+    public void AsignarId(int id)
+    {
+        if (id <= 0)
+        {
+            throw new ArgumentException("El ID debe ser mayor a cero.", nameof(id));
+        }
+
+        if (Id > 0)
+        {
+            throw new InvalidOperationException("El ID ya fue asignado.");
+        }
+
+        Id = id;
+    }
+
     public MovimientoStock(
         int insumoId,
         TipoMovimientoStock tipoMovimiento,

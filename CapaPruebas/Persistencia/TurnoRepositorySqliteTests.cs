@@ -7,10 +7,10 @@ using Microsoft.Data.Sqlite;
 
 public class TurnoRepositorySqliteTests
 {
-    private static async Task CrearTratamientoAsync(TratamientoRepositorySqlite repositorio, int id = 1)
+    private static async Task CrearTratamientoAsync(TratamientoRepositorySqlite repositorio)
     {
         Tratamiento tratamiento = new Tratamiento(
-            id,
+            0,
             "Limpieza dental",
             5000m,
             new List<TratamientoInsumo>(),
@@ -22,19 +22,19 @@ public class TurnoRepositorySqliteTests
     private static async Task CrearPacientesAsync(PacienteRepositorySqlite repositorio)
     {
         await repositorio.AgregarPaciente(
-            new Paciente(1, "Paciente", "Uno", new DateTime(1990, 1, 1), "555-0001", "paciente1@example.com"));
+            new Paciente(0, "Paciente", "Uno", new DateTime(1990, 1, 1), "555-0001", "paciente1@example.com"));
 
         await repositorio.AgregarPaciente(
-            new Paciente(2, "Paciente", "Dos", new DateTime(1991, 1, 1), "555-0002", "paciente2@example.com"));
+            new Paciente(0, "Paciente", "Dos", new DateTime(1991, 1, 1), "555-0002", "paciente2@example.com"));
     }
 
     private static async Task CrearOdontologosAsync(OdontologoRepositorySqlite repositorio)
     {
         await repositorio.AgregarOdontologo(
-            new Odontologo(1, "Odontologo Uno", "MAT-1111", "Odontologia General", "55500011"));
+            new Odontologo(0, "Odontologo Uno", "MAT-1111", "Odontologia General", "55500011"));
 
         await repositorio.AgregarOdontologo(
-            new Odontologo(2, "Odontologo Dos", "MAT-2222", "Odontologia General", "55500022"));
+            new Odontologo(0, "Odontologo Dos", "MAT-2222", "Odontologia General", "55500022"));
     }
 
     [Fact]
@@ -91,11 +91,12 @@ public class TurnoRepositorySqliteTests
             await CrearOdontologosAsync(odontologos);
 
             TurnoRepositorySqlite repositorio = new TurnoRepositorySqlite(unitOfWork);
-            id = await repositorio.ObtenerProximoIdAsync();
 
-            Turno turno = new Turno(id, inicio, fin, 1, 1, 1);
+            Turno turno = new Turno(0, inicio, fin, 1, 1, 1);
             int idInsertado = await repositorio.AgregarTurnoAsync(turno);
+            id = turno.Id;
 
+            Assert.True(id > 0);
             Assert.Equal(id, idInsertado);
         }
 
@@ -134,10 +135,10 @@ public class TurnoRepositorySqliteTests
         TurnoRepositorySqlite repositorio = new TurnoRepositorySqlite(unitOfWork);
         DateTime fecha = new DateTime(2026, 6, 1);
 
-        await repositorio.AgregarTurnoAsync(new Turno(await repositorio.ObtenerProximoIdAsync(), fecha.AddHours(8), fecha.AddHours(9), 1, 1, 1));
-        await repositorio.AgregarTurnoAsync(new Turno(await repositorio.ObtenerProximoIdAsync(), fecha.AddHours(10), fecha.AddHours(11), 2, 1, 1));
-        await repositorio.AgregarTurnoAsync(new Turno(await repositorio.ObtenerProximoIdAsync(), fecha.AddHours(12), fecha.AddHours(13), 1, 2, 1));
-        await repositorio.AgregarTurnoAsync(new Turno(await repositorio.ObtenerProximoIdAsync(), fecha.AddDays(1).AddHours(8), fecha.AddDays(1).AddHours(9), 1, 1, 1));
+        await repositorio.AgregarTurnoAsync(new Turno(0, fecha.AddHours(8), fecha.AddHours(9), 1, 1, 1));
+        await repositorio.AgregarTurnoAsync(new Turno(0, fecha.AddHours(10), fecha.AddHours(11), 2, 1, 1));
+        await repositorio.AgregarTurnoAsync(new Turno(0, fecha.AddHours(12), fecha.AddHours(13), 1, 2, 1));
+        await repositorio.AgregarTurnoAsync(new Turno(0, fecha.AddDays(1).AddHours(8), fecha.AddDays(1).AddHours(9), 1, 1, 1));
 
         // Act
         IReadOnlyList<Turno> resultado = await repositorio.ObtenerTurnosDelDiaAsync(1, fecha);
@@ -166,10 +167,10 @@ public class TurnoRepositorySqliteTests
         await CrearOdontologosAsync(odontologos);
 
         TurnoRepositorySqlite repositorio = new TurnoRepositorySqlite(unitOfWork);
-        int id = await repositorio.ObtenerProximoIdAsync();
         DateTime inicio = new DateTime(2026, 6, 1, 9, 0, 0);
-        Turno turno = new Turno(id, inicio, inicio.AddMinutes(45), 1, 1, 1);
+        Turno turno = new Turno(0, inicio, inicio.AddMinutes(45), 1, 1, 1);
         await repositorio.AgregarTurnoAsync(turno);
+        int id = turno.Id;
 
         // Act
         turno.Cancelar();
@@ -198,9 +199,10 @@ public class TurnoRepositorySqliteTests
         await CrearOdontologosAsync(odontologos);
 
         TurnoRepositorySqlite repositorio = new TurnoRepositorySqlite(unitOfWork);
-        int id = await repositorio.ObtenerProximoIdAsync();
         DateTime inicio = new DateTime(2026, 6, 1, 9, 0, 0);
-        await repositorio.AgregarTurnoAsync(new Turno(id, inicio, inicio.AddMinutes(45), 1, 1, 1));
+        Turno turno = new Turno(0, inicio, inicio.AddMinutes(45), 1, 1, 1);
+        await repositorio.AgregarTurnoAsync(turno);
+        int id = turno.Id;
 
         // Act
         List<Turno> porId = await repositorio.BuscarTurnos(id.ToString());
@@ -258,12 +260,13 @@ public class TurnoRepositorySqliteTests
         await CrearOdontologosAsync(odontologos);
 
         TurnoRepositorySqlite repositorio = new TurnoRepositorySqlite(unitOfWork);
-        int id = await repositorio.ObtenerProximoIdAsync();
         DateTime inicio = new DateTime(2026, 6, 1, 9, 0, 0);
 
         // Act
         await unitOfWork.IniciarTransaccionAsync();
-        await repositorio.AgregarTurnoAsync(new Turno(id, inicio, inicio.AddMinutes(45), 1, 1, 1));
+        Turno turno = new Turno(0, inicio, inicio.AddMinutes(45), 1, 1, 1);
+        await repositorio.AgregarTurnoAsync(turno);
+        int id = turno.Id;
         await unitOfWork.RollbackAsync();
 
         // Assert
@@ -287,9 +290,10 @@ public class TurnoRepositorySqliteTests
         await CrearOdontologosAsync(odontologos);
 
         TurnoRepositorySqlite repositorio = new TurnoRepositorySqlite(unitOfWork);
-        int id = await repositorio.ObtenerProximoIdAsync();
         DateTime inicio = new DateTime(2026, 6, 1, 9, 0, 0);
-        await repositorio.AgregarTurnoAsync(new Turno(id, inicio, inicio.AddMinutes(45), 1, 1, 1));
+        Turno turno = new Turno(0, inicio, inicio.AddMinutes(45), 1, 1, 1);
+        await repositorio.AgregarTurnoAsync(turno);
+        int id = turno.Id;
 
         // Act
         bool eliminado = await repositorio.EliminarTurno(id);

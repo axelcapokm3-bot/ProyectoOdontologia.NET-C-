@@ -31,23 +31,36 @@ public class TratamientoService : ITratamientoService
     {
         ValidarDatosTratamiento(tratamiento);
 
-        await _unitOfWork.BeginTransactionAsync();
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
 
-        int idTratamiento = _repositorioTratamiento.IdAutoIncrementoSincrono();
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
-        List<TratamientoInsumo> relaciones = await CrearRelacionesAsync(
-            idTratamiento,
-            tratamiento.TratamientoInsumo);
+        try
+        {
+            List<TratamientoInsumo> relaciones = await CrearRelacionesAsync(
+                0,
+                tratamiento.TratamientoInsumo);
 
-        Tratamiento nuevoTratamiento = new Tratamiento(
-            idTratamiento,
-            tratamiento.Descripcion,
-            tratamiento.Costo,
-            relaciones,
-            TimeSpan.FromMinutes(tratamiento.DuracionMinutos));
+            Tratamiento nuevoTratamiento = new Tratamiento(
+                0,
+                tratamiento.Descripcion,
+                tratamiento.Costo,
+                relaciones,
+                TimeSpan.FromMinutes(tratamiento.DuracionMinutos));
 
-        await _repositorioTratamiento.AgregarTratamiento(nuevoTratamiento);
-        await _unitOfWork.CommitAsync();
+            await _repositorioTratamiento.AgregarTratamiento(nuevoTratamiento);
+
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
+        }
+        catch
+        {
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
+
+            throw;
+        }
     }
 
     public async Task<IEnumerable<TratamientoDtoOutput>> ObtenerTodosLosTratamientosAsync()
@@ -85,49 +98,78 @@ public class TratamientoService : ITratamientoService
     {
         ValidarDatosTratamiento(tratamientoEditado);
 
-        await _unitOfWork.BeginTransactionAsync();
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
 
-        Tratamiento? existente = await _repositorioTratamiento.ObtenerTratamientoPorId(id);
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
-        if (existente == null)
+        try
         {
-            throw new TratamientoNoEncontradoException(id);
+            Tratamiento? existente = await _repositorioTratamiento.ObtenerTratamientoPorId(id);
+
+            if (existente == null)
+            {
+                throw new TratamientoNoEncontradoException(id);
+            }
+
+            List<TratamientoInsumo> relaciones = await CrearRelacionesAsync(id, tratamientoEditado.TratamientoInsumo);
+
+            Tratamiento tratamientoModificado = new Tratamiento(
+                id,
+                tratamientoEditado.Descripcion,
+                tratamientoEditado.Costo,
+                relaciones,
+                TimeSpan.FromMinutes(tratamientoEditado.DuracionMinutos));
+
+            await _repositorioTratamiento.ActualizarTratamiento(tratamientoModificado);
+
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
         }
+        catch
+        {
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
 
-        List<TratamientoInsumo> relaciones = await CrearRelacionesAsync(id, tratamientoEditado.TratamientoInsumo);
-
-        Tratamiento tratamientoModificado = new Tratamiento(
-            id,
-            tratamientoEditado.Descripcion,
-            tratamientoEditado.Costo,
-            relaciones,
-            TimeSpan.FromMinutes(tratamientoEditado.DuracionMinutos));
-
-        await _repositorioTratamiento.ActualizarTratamiento(tratamientoModificado);
-        await _unitOfWork.CommitAsync();
+            throw;
+        }
     }
 
     public async Task<bool> EliminarTratamientoAsync(int id)
     {
-        await _unitOfWork.BeginTransactionAsync();
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
 
-        Tratamiento? existente = await _repositorioTratamiento.ObtenerTratamientoPorId(id);
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
-        if (existente == null)
+        try
         {
-            throw new TratamientoNoEncontradoException(id);
+            Tratamiento? existente = await _repositorioTratamiento.ObtenerTratamientoPorId(id);
+
+            if (existente == null)
+            {
+                throw new TratamientoNoEncontradoException(id);
+            }
+
+            bool eliminado = await _repositorioTratamiento.EliminarTratamiento(id);
+
+            if (!eliminado)
+            {
+                throw new TratamientoNoEncontradoException(id);
+            }
+
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
+
+            return true;
         }
-
-        bool eliminado = await _repositorioTratamiento.EliminarTratamiento(id);
-
-        if (!eliminado)
+        catch
         {
-            throw new TratamientoNoEncontradoException(id);
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
+
+            throw;
         }
-
-        await _unitOfWork.CommitAsync();
-
-        return true;
     }
 
     public async Task ConsumirInsumosAsync(int tratamientoId, CancellationToken cancellationToken = default)
@@ -139,52 +181,61 @@ public class TratamientoService : ITratamientoService
 
         bool transaccionPropia = !_unitOfWork.TransaccionActiva;
 
-        await _unitOfWork.BeginTransactionAsync(cancellationToken);
-
-        Tratamiento? tratamiento = await _repositorioTratamiento.ObtenerPorIdConInsumosAsync(
-            tratamientoId,
-            cancellationToken);
-
-        if (tratamiento == null)
-        {
-            throw new TratamientoNoEncontradoException(tratamientoId);
-        }
-
-        List<Insumo> insumosAfectados = new List<Insumo>();
-        List<int> cantidades = new List<int>();
-
-        foreach (TratamientoInsumo detalle in tratamiento.InsumosRequeridos)
-        {
-            Insumo? insumo = await _repositorioInsumos.ObtenerInsumoPorId(detalle.InsumoId);
-
-            if (insumo == null)
-            {
-                throw new InsumoNoEncontradoException(detalle.InsumoId);
-            }
-
-            int disponible = insumo.StockDisponible();
-
-            if (disponible < detalle.CantidadUsada)
-            {
-                throw new StockInsuficienteException(
-                    detalle.InsumoId,
-                    detalle.CantidadUsada,
-                    disponible);
-            }
-
-            insumosAfectados.Add(insumo);
-            cantidades.Add(detalle.CantidadUsada);
-        }
-
-        for (int indice = 0; indice < insumosAfectados.Count; indice++)
-        {
-            insumosAfectados[indice].DescontarStock(cantidades[indice]);
-            await _repositorioInsumos.ActualizarInsumo(insumosAfectados[indice]);
-        }
-
         if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync(cancellationToken);
+
+        try
         {
-            await _unitOfWork.CommitAsync(cancellationToken);
+            Tratamiento? tratamiento = await _repositorioTratamiento.ObtenerPorIdConInsumosAsync(
+                tratamientoId,
+                cancellationToken);
+
+            if (tratamiento == null)
+            {
+                throw new TratamientoNoEncontradoException(tratamientoId);
+            }
+
+            List<Insumo> insumosAfectados = new List<Insumo>();
+            List<int> cantidades = new List<int>();
+
+            foreach (TratamientoInsumo detalle in tratamiento.InsumosRequeridos)
+            {
+                Insumo? insumo = await _repositorioInsumos.ObtenerInsumoPorId(detalle.InsumoId);
+
+                if (insumo == null)
+                {
+                    throw new InsumoNoEncontradoException(detalle.InsumoId);
+                }
+
+                int disponible = insumo.StockDisponible();
+
+                if (disponible < detalle.CantidadUsada)
+                {
+                    throw new StockInsuficienteException(
+                        detalle.InsumoId,
+                        detalle.CantidadUsada,
+                        disponible);
+                }
+
+                insumosAfectados.Add(insumo);
+                cantidades.Add(detalle.CantidadUsada);
+            }
+
+            for (int indice = 0; indice < insumosAfectados.Count; indice++)
+            {
+                insumosAfectados[indice].DescontarStock(cantidades[indice]);
+                await _repositorioInsumos.ActualizarInsumo(insumosAfectados[indice]);
+            }
+
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
+
+            throw;
         }
     }
 

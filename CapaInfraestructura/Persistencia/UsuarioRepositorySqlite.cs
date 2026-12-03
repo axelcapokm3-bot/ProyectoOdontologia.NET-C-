@@ -118,8 +118,8 @@ LIMIT 1;";
         try
         {
             const string sql = @"
-INSERT INTO Usuarios (Id, NombreUsuario, Email, PasswordHash, Rol, EstaActivo)
-VALUES (@Id, @NombreUsuario, @Email, @PasswordHash, @Rol, @EstaActivo);";
+INSERT INTO Usuarios (NombreUsuario, Email, PasswordHash, Rol, EstaActivo)
+VALUES (@NombreUsuario, @Email, @PasswordHash, @Rol, @EstaActivo);";
 
             int filas = await _unitOfWork.Connection.ExecuteAsync(
                 new CommandDefinition(
@@ -128,7 +128,15 @@ VALUES (@Id, @NombreUsuario, @Email, @PasswordHash, @Rol, @EstaActivo);";
                     _unitOfWork.Transaction));
 
             if (filas != 1)
-                throw new InvalidOperationException($"No se pudo insertar el usuario con ID {usuario.Id}.");
+                throw new InvalidOperationException("No se pudo insertar el usuario.");
+
+            const string getIdSql = @"
+SELECT last_insert_rowid();";
+
+            int generatedId = await _unitOfWork.Connection.ExecuteScalarAsync<int>(
+                new CommandDefinition(getIdSql, transaction: _unitOfWork.Transaction));
+
+            usuario.AsignarId(generatedId);
 
             if (transaccionPropia)
                 await _unitOfWork.CommitAsync();
@@ -307,17 +315,6 @@ WHERE Token = @Token;";
                 sql,
                 new { Token = token },
                 _unitOfWork.Transaction));
-    }
-
-    public int IdAutoIncrementoSincrono()
-    {
-        const string sql = @"
-SELECT COALESCE(MAX(Id), 0) + 1
-FROM Usuarios;";
-
-        return _unitOfWork.Connection.ExecuteScalar<int>(
-            sql,
-            transaction: _unitOfWork.Transaction);
     }
 
     private static Usuario Convertir(UsuarioRow fila)

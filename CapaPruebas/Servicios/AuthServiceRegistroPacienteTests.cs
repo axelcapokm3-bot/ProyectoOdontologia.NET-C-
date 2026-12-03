@@ -28,12 +28,9 @@ public class AuthServiceRegistroPacienteTests
         _mockUnitOfWork = new Mock<IUnitOfWork>();
 
         _mockRepositorioUsuario
-            .Setup(r => r.IdAutoIncrementoSincrono())
-            .Returns(1);
-
-        _mockRepositorioPaciente
-            .Setup(r => r.IdAutoIncrementoSincrono())
-            .Returns(1);
+            .Setup(r => r.AgregarAsync(It.IsAny<Usuario>()))
+            .Callback<Usuario>(usuario => usuario.AsignarId(1))
+            .Returns(Task.CompletedTask);
 
         _mockPasswordHasher
             .Setup(h => h.Hash(It.IsAny<string>()))

@@ -2,10 +2,11 @@ namespace ProyectoOdontologia.Tests.Persistencia;
 
 using CapaDominio.Entidades;
 using CapaInfraestructura.Persistencia;
+using Microsoft.Data.Sqlite;
 
 public class PacienteRepositorySqliteTests
 {
-    private static Paciente CrearPaciente(int id, string nombre, string apellido, string email)
+    private static Paciente CrearPaciente(int id, string nombre, string apellido, string email, int? usuarioId = null)
     {
         return new Paciente(
             id,
@@ -14,7 +15,17 @@ public class PacienteRepositorySqliteTests
             new DateTime(1990, 1, 1),
             "555-0100",
             email,
-            7);
+            usuarioId);
+    }
+
+    private static async Task<Usuario> CrearUsuarioAsync(
+        UsuarioRepositorySqlite repositorio,
+        string nombreUsuario,
+        string email)
+    {
+        Usuario usuario = new Usuario(0, nombreUsuario, email, "hash", RolUsuario.Paciente);
+        await repositorio.AgregarAsync(usuario);
+        return usuario;
     }
 
     [Fact]
@@ -25,21 +36,24 @@ public class PacienteRepositorySqliteTests
         await baseDeDatos.InicializarAsync();
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         PacienteRepositorySqlite repositorio = new PacienteRepositorySqlite(unitOfWork);
-        Paciente paciente = CrearPaciente(1, "Ana", "Gómez", "ana@example.com");
+        UsuarioRepositorySqlite usuarios = new UsuarioRepositorySqlite(unitOfWork);
+        Usuario usuario = await CrearUsuarioAsync(usuarios, "ana", "ana@example.com");
+        Paciente paciente = CrearPaciente(0, "Ana", "Gómez", "ana-paciente@example.com", usuario.Id);
 
         // Act
         await repositorio.AgregarPaciente(paciente);
-        Paciente? recuperado = await repositorio.ObtenerPacientePorId(1);
+        Paciente? recuperado = await repositorio.ObtenerPacientePorId(paciente.Id);
 
         // Assert
         Assert.NotNull(recuperado);
-        Assert.Equal(1, recuperado!.Id);
-        Assert.Equal(7, recuperado.UsuarioId);
+        Assert.True(paciente.Id > 0);
+        Assert.Equal(paciente.Id, recuperado!.Id);
+        Assert.Equal(usuario.Id, recuperado.UsuarioId);
         Assert.Equal("Ana", recuperado.Nombre);
         Assert.Equal("Gómez", recuperado.Apellido);
         Assert.Equal(new DateTime(1990, 1, 1), recuperado.FechaNacimiento);
         Assert.Equal("555-0100", recuperado.Telefono);
-        Assert.Equal("ana@example.com", recuperado.Email);
+        Assert.Equal("ana-paciente@example.com", recuperado.Email);
     }
 
     [Fact]
@@ -50,16 +64,21 @@ public class PacienteRepositorySqliteTests
         await baseDeDatos.InicializarAsync();
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         PacienteRepositorySqlite repositorio = new PacienteRepositorySqlite(unitOfWork);
+        UsuarioRepositorySqlite usuarios = new UsuarioRepositorySqlite(unitOfWork);
 
-        Paciente primero = CrearPaciente(1, "Ana", "Gómez", "ana@example.com");
+        Usuario usuarioUno = await CrearUsuarioAsync(usuarios, "ana", "ana@example.com");
+        Usuario usuarioDos = await CrearUsuarioAsync(usuarios, "luis", "luis@example.com");
+
+        Paciente primero = CrearPaciente(0, "Ana", "Gómez", "ana-paciente@example.com", usuarioUno.Id);
+
         Paciente segundo = new Paciente(
-            2,
+            0,
             "Luis",
             "Pérez",
             new DateTime(1991, 2, 2),
             "555-0200",
-            "luis@example.com",
-            8);
+            "luis-paciente@example.com",
+            usuarioDos.Id);
 
         await repositorio.AgregarPaciente(primero);
         await repositorio.AgregarPaciente(segundo);
@@ -69,24 +88,27 @@ public class PacienteRepositorySqliteTests
 
         // Assert
         Paciente unico = Assert.Single(resultados);
-        Assert.Equal(1, unico.Id);
+        Assert.Equal(primero.Id, unico.Id);
     }
 
     [Fact]
-    public async Task IdAutoIncrementoSincrono_RetornaElSiguienteId()
+    public async Task AgregarPaciente_AsignaIdAutogeneradoPorSqlite()
     {
         // Arrange
         await using SqliteTestDatabase baseDeDatos = new SqliteTestDatabase();
         await baseDeDatos.InicializarAsync();
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         PacienteRepositorySqlite repositorio = new PacienteRepositorySqlite(unitOfWork);
-        await repositorio.AgregarPaciente(CrearPaciente(5, "Ana", "Gómez", "ana@example.com"));
+        Paciente primero = CrearPaciente(0, "Ana", "Gómez", "ana@example.com");
+        Paciente segundo = CrearPaciente(0, "Luis", "Pérez", "luis@example.com");
 
         // Act
-        int siguiente = repositorio.IdAutoIncrementoSincrono();
+        await repositorio.AgregarPaciente(primero);
+        await repositorio.AgregarPaciente(segundo);
 
         // Assert
-        Assert.Equal(6, siguiente);
+        Assert.Equal(1, primero.Id);
+        Assert.Equal(2, segundo.Id);
     }
 
     [Fact]
@@ -97,20 +119,99 @@ public class PacienteRepositorySqliteTests
         await baseDeDatos.InicializarAsync();
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         PacienteRepositorySqlite repositorio = new PacienteRepositorySqlite(unitOfWork);
-        await repositorio.AgregarPaciente(CrearPaciente(1, "Ana", "Gómez", "ana@example.com"));
+        UsuarioRepositorySqlite usuarios = new UsuarioRepositorySqlite(unitOfWork);
+        Usuario usuario = await CrearUsuarioAsync(usuarios, "ana", "ana@example.com");
+        Paciente paciente = CrearPaciente(0, "Ana", "Gómez", "ana@example.com", usuario.Id);
+        await repositorio.AgregarPaciente(paciente);
 
-        Paciente actualizado = CrearPaciente(1, "Ana", "Gómez", "nueva@example.com");
+        Paciente actualizado = CrearPaciente(paciente.Id, "Ana", "Gómez", "nueva@example.com", usuario.Id);
 
         // Act
         await repositorio.ActualizarPaciente(actualizado);
-        Paciente? recuperado = await repositorio.ObtenerPacientePorId(1);
-        bool eliminado = await repositorio.EliminarPaciente(1);
-        Paciente? despuesDeEliminar = await repositorio.ObtenerPacientePorId(1);
+        Paciente? recuperado = await repositorio.ObtenerPacientePorId(paciente.Id);
+        bool eliminado = await repositorio.EliminarPaciente(paciente.Id);
+        Paciente? despuesDeEliminar = await repositorio.ObtenerPacientePorId(paciente.Id);
 
         // Assert
         Assert.NotNull(recuperado);
         Assert.Equal("nueva@example.com", recuperado!.Email);
         Assert.True(eliminado);
         Assert.Null(despuesDeEliminar);
+    }
+
+    [Fact]
+    public async Task VincularUsuario_ActualizaSoloElUsuarioIdEnSqlite()
+    {
+        // Arrange
+        await using SqliteTestDatabase baseDeDatos = new SqliteTestDatabase();
+        await baseDeDatos.InicializarAsync();
+        await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
+        PacienteRepositorySqlite repositorio = new PacienteRepositorySqlite(unitOfWork);
+        UsuarioRepositorySqlite usuarios = new UsuarioRepositorySqlite(unitOfWork);
+        Usuario usuario = await CrearUsuarioAsync(usuarios, "ana", "ana@example.com");
+        Paciente paciente = new Paciente(
+            0,
+            "Ana",
+            "Gómez",
+            new DateTime(1990, 1, 1),
+            "555-0100",
+            "ana-paciente@example.com");
+
+        await repositorio.AgregarPaciente(paciente);
+
+        // Act
+        await repositorio.VincularUsuarioAsync(paciente.Id, usuario.Id);
+
+        // Assert
+        Paciente? recuperado = await repositorio.ObtenerPacientePorId(paciente.Id);
+        Assert.NotNull(recuperado);
+        Assert.Equal(usuario.Id, recuperado!.UsuarioId);
+        Assert.Equal("ana-paciente@example.com", recuperado.Email);
+    }
+
+    [Fact]
+    public async Task AgregarPaciente_ConTransaccionExterna_AsignaIdAntesDelCommit()
+    {
+        // Arrange
+        await using SqliteTestDatabase baseDeDatos = new SqliteTestDatabase();
+        await baseDeDatos.InicializarAsync();
+        await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
+        PacienteRepositorySqlite repositorio = new PacienteRepositorySqlite(unitOfWork);
+        Paciente paciente = CrearPaciente(0, "Ana", "Gomez", "ana@example.com");
+
+        // Act
+        await unitOfWork.BeginTransactionAsync();
+        await repositorio.AgregarPaciente(paciente);
+
+        // Assert
+        Assert.Equal(1, paciente.Id);
+
+        await unitOfWork.CommitAsync();
+        Paciente? recuperado = await repositorio.ObtenerPacientePorId(paciente.Id);
+        Assert.NotNull(recuperado);
+    }
+
+    [Fact]
+    public async Task VincularUsuarioAsync_MismoUsuarioIdEnDosPacientes_LanzaSqliteExceptionUnique()
+    {
+        // Arrange
+        await using SqliteTestDatabase baseDeDatos = new SqliteTestDatabase();
+        await baseDeDatos.InicializarAsync();
+        await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
+        PacienteRepositorySqlite repositorio = new PacienteRepositorySqlite(unitOfWork);
+        UsuarioRepositorySqlite usuarios = new UsuarioRepositorySqlite(unitOfWork);
+        Usuario usuario = await CrearUsuarioAsync(usuarios, "ana", "ana@example.com");
+        Paciente primero = CrearPaciente(0, "Ana", "Gomez", "ana@example.com");
+        Paciente segundo = CrearPaciente(0, "Luis", "Perez", "luis@example.com");
+        await repositorio.AgregarPaciente(primero);
+        await repositorio.AgregarPaciente(segundo);
+        await repositorio.VincularUsuarioAsync(primero.Id, usuario.Id);
+
+        // Act & Assert
+        SqliteException excepcion = await Assert.ThrowsAsync<SqliteException>(
+            () => repositorio.VincularUsuarioAsync(segundo.Id, usuario.Id));
+
+        Assert.Equal(19, excepcion.SqliteErrorCode);
+        Assert.Contains("UNIQUE", excepcion.Message);
     }
 }

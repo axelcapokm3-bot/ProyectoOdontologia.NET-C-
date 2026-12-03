@@ -22,13 +22,9 @@ public interface IRepositorioTurnos
 
     Task<bool> EliminarTurno(int id);
 
-    int IdAutoIncrementoSincrono();
-
     Task<Turno?> ObtenerTurnoPorIdAsync(int id, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Turno>> ObtenerTurnosDelDiaAsync(int odontologoId, DateTime fecha, CancellationToken cancellationToken = default);
-
-    Task<int> ObtenerProximoIdAsync(CancellationToken cancellationToken = default);
 
     Task<int> AgregarTurnoAsync(Turno turno, CancellationToken cancellationToken = default);
 

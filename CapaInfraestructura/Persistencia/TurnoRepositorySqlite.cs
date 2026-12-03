@@ -112,17 +112,6 @@ WHERE Id = @Id;";
         return filas > 0;
     }
 
-    public int IdAutoIncrementoSincrono()
-    {
-        const string sql = @"
-SELECT COALESCE(MAX(Id), 0) + 1
-FROM Turnos;";
-
-        return _unitOfWork.Connection.ExecuteScalar<int>(
-            sql,
-            transaction: _unitOfWork.Transaction);
-    }
-
     public async Task<Turno?> ObtenerTurnoPorIdAsync(int id, CancellationToken cancellationToken = default)
     {
         if (id < 0)
@@ -160,26 +149,13 @@ ORDER BY FechaHoraInicio;";
         return turnos.ToList();
     }
 
-    public async Task<int> ObtenerProximoIdAsync(CancellationToken cancellationToken = default)
-    {
-        const string sql = @"
-SELECT COALESCE(MAX(Id), 0) + 1
-FROM Turnos;";
-
-        return await _unitOfWork.Connection.ExecuteScalarAsync<int>(
-            new CommandDefinition(
-                sql,
-                transaction: _unitOfWork.Transaction,
-                cancellationToken: cancellationToken));
-    }
-
     public async Task<int> AgregarTurnoAsync(Turno turno, CancellationToken cancellationToken = default)
     {
         if (turno is null) throw new ArgumentNullException(nameof(turno));
 
         const string insertSql = @"
-INSERT INTO Turnos (Id, FechaHoraInicio, FechaHoraFin, PacienteId, OdontologoId, TratamientoId, Estado)
-VALUES (@Id, @FechaHoraInicio, @FechaHoraFin, @PacienteId, @OdontologoId, @TratamientoId, @Estado);";
+INSERT INTO Turnos (FechaHoraInicio, FechaHoraFin, PacienteId, OdontologoId, TratamientoId, Estado)
+VALUES (@FechaHoraInicio, @FechaHoraFin, @PacienteId, @OdontologoId, @TratamientoId, @Estado);";
 
         await _unitOfWork.Connection.ExecuteAsync(
             new CommandDefinition(
@@ -197,13 +173,9 @@ SELECT last_insert_rowid();";
                 transaction: _unitOfWork.Transaction,
                 cancellationToken: cancellationToken));
 
-        if (idInsertado != turno.Id)
-        {
-            throw new InvalidOperationException(
-                $"SQLite generó el ID {idInsertado} pero el turno tenía el ID {turno.Id}.");
-        }
+        turno.AsignarId((int)idInsertado);
 
-        return (int)idInsertado;
+        return turno.Id;
     }
 
     public async Task ActualizarTurnoAsync(Turno turno, CancellationToken cancellationToken = default)

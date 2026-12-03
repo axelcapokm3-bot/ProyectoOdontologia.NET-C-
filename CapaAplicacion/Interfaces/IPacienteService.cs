@@ -15,4 +15,5 @@ public interface IPacienteService
     
     Task ActualizarPacienteAsync(int id, PacienteDtoInput pacienteEditado);
     Task<bool> EliminarPacienteAsync(int id);
+    Task VincularUsuarioAsync(int pacienteId, int usuarioId);
 }

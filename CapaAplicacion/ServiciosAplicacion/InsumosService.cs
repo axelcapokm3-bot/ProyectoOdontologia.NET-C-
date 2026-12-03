@@ -28,18 +28,31 @@ public class InsumosService : IInsumosService
             throw new ArgumentException("El nombre del insumo contiene caracteres no válidos o está vacío.");
         }
 
-        await _unitOfWork.BeginTransactionAsync();
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
 
-        int idInsumo = _repositorioInsumos.IdAutoIncrementoSincrono();
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
-        Insumo nuevoInsumo = new Insumo(
-            idInsumo,
-            insumo.Nombre,
-            insumo.Categoria,
-            insumo.Stock);
+        try
+        {
+            Insumo nuevoInsumo = new Insumo(
+                0,
+                insumo.Nombre,
+                insumo.Categoria,
+                insumo.Stock);
 
-        await _repositorioInsumos.AgregarInsumo(nuevoInsumo);
-        await _unitOfWork.CommitAsync();
+            await _repositorioInsumos.AgregarInsumo(nuevoInsumo);
+
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
+        }
+        catch
+        {
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
+
+            throw;
+        }
     }
 
     public async Task<IEnumerable<InsumoDtosOutput>> ObtenerTodosLosInsumosAsync()
@@ -80,46 +93,75 @@ public class InsumosService : IInsumosService
             throw new ArgumentException("El nombre del insumo contiene caracteres no válidos o está vacío.");
         }
 
-        await _unitOfWork.BeginTransactionAsync();
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
 
-        Insumo? insumo = await _repositorioInsumos.ObtenerInsumoPorId(id);
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
-        if (insumo == null)
+        try
         {
-            throw new InsumoNoEncontradoException(id);
+            Insumo? insumo = await _repositorioInsumos.ObtenerInsumoPorId(id);
+
+            if (insumo == null)
+            {
+                throw new InsumoNoEncontradoException(id);
+            }
+
+            insumo.Actualizar(
+                insumoEditado.Nombre,
+                insumoEditado.Categoria,
+                insumoEditado.Stock,
+                insumo.StockReservado);
+
+            await _repositorioInsumos.ActualizarInsumo(insumo);
+
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
         }
+        catch
+        {
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
 
-        insumo.Actualizar(
-            insumoEditado.Nombre,
-            insumoEditado.Categoria,
-            insumoEditado.Stock,
-            insumo.StockReservado);
-
-        await _repositorioInsumos.ActualizarInsumo(insumo);
-        await _unitOfWork.CommitAsync();
+            throw;
+        }
     }
 
     public async Task<bool> EliminarInsumoAsync(int id)
     {
-        await _unitOfWork.BeginTransactionAsync();
+        bool transaccionPropia = !_unitOfWork.TransaccionActiva;
 
-        Insumo? insumo = await _repositorioInsumos.ObtenerInsumoPorId(id);
+        if (transaccionPropia)
+            await _unitOfWork.BeginTransactionAsync();
 
-        if (insumo == null)
+        try
         {
-            throw new InsumoNoEncontradoException(id);
+            Insumo? insumo = await _repositorioInsumos.ObtenerInsumoPorId(id);
+
+            if (insumo == null)
+            {
+                throw new InsumoNoEncontradoException(id);
+            }
+
+            bool eliminado = await _repositorioInsumos.EliminarInsumo(id);
+
+            if (!eliminado)
+            {
+                throw new InsumoNoEncontradoException(id);
+            }
+
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
+
+            return true;
         }
-
-        bool eliminado = await _repositorioInsumos.EliminarInsumo(id);
-
-        if (!eliminado)
+        catch
         {
-            throw new InsumoNoEncontradoException(id);
+            if (transaccionPropia)
+                await _unitOfWork.RollbackAsync();
+
+            throw;
         }
-
-        await _unitOfWork.CommitAsync();
-
-        return true;
     }
 
     public bool ValidadorNombre(InsumoDtosInput insumo)

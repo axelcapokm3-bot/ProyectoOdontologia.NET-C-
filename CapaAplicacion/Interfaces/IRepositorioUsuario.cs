@@ -15,5 +15,4 @@ public interface IRepositorioUsuario
     Task GuardarRefreshTokenAsync(int usuarioId, RefreshToken refreshToken);
     Task<RefreshToken?> ObtenerRefreshTokenAsync(string token);
     Task RevocarRefreshTokenAsync(string token);
-    int IdAutoIncrementoSincrono();
 }

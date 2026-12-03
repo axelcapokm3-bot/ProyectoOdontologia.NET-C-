@@ -49,7 +49,7 @@ public class PacienteAutorizacionTests : IClassFixture<PacienteAutorizacionTests
         {
             NombreUsuario = nombreUsuario,
             Email = email,
-            Password = "ClaveSegura123!",
+            Password = ApiFactory.ClavePacienteSintetica,
             Nombre = "Paciente",
             Apellido = "Test " + sufijo,
             FechaNacimiento = new DateTime(1990, 1, 1),
@@ -97,6 +97,99 @@ public class PacienteAutorizacionTests : IClassFixture<PacienteAutorizacionTests
         HttpClient cliente = fabrica.CreateClient();
         cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return cliente;
+    }
+
+    private static async Task<AuthToken> ObtenerTokenAdmin(HttpClient cliente)
+    {
+        LoginRequestDto loginDto = new LoginRequestDto
+        {
+            NombreUsuario = "admin",
+            Password = ApiFactory.ClaveAdminSintetica
+        };
+
+        HttpResponseMessage respuesta = await cliente.PostAsync("/api/Auth/login", Json(loginDto));
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+
+        string cuerpo = await respuesta.Content.ReadAsStringAsync();
+        using JsonDocument doc = JsonDocument.Parse(cuerpo);
+        string token = doc.RootElement.GetProperty("accessToken").GetString()!;
+        int usuarioId = doc.RootElement.GetProperty("usuarioId").GetInt32();
+
+        return new AuthToken(token, usuarioId);
+    }
+
+    [Fact]
+    public async Task Enums_SeSerializanComoTextoEnRespuestas()
+    {
+        AuthToken tokenAdmin = await ObtenerTokenAdmin(_clienteAnonimo);
+        HttpClient clienteAdmin = ClienteConToken(_fabrica, tokenAdmin.Token);
+
+        HttpResponseMessage respuesta = await clienteAdmin.GetAsync("/api/usuarios");
+        string cuerpo = await respuesta.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        using JsonDocument doc = JsonDocument.Parse(cuerpo);
+        bool adminEncontrado = false;
+        foreach (JsonElement usuario in doc.RootElement.EnumerateArray())
+        {
+            if (usuario.GetProperty("nombreUsuario").GetString() != "admin")
+            {
+                continue;
+            }
+
+            adminEncontrado = true;
+            JsonElement rol = usuario.GetProperty("rol");
+            Assert.Equal(JsonValueKind.String, rol.ValueKind);
+            Assert.Equal("Admin", rol.GetString());
+        }
+
+        Assert.True(adminEncontrado, "No se encontró el usuario admin en la respuesta.");
+    }
+
+    [Fact]
+    public async Task EnumValidoEnTexto_SeDeserializaCorrectamente()
+    {
+        AuthToken tokenPaciente = await RegistrarEPaciente(_clienteAnonimo, "rolvalido");
+        AuthToken tokenAdmin = await ObtenerTokenAdmin(_clienteAnonimo);
+        HttpClient clienteAdmin = ClienteConToken(_fabrica, tokenAdmin.Token);
+
+        StringContent contenido = new StringContent(
+            "{\"rol\":\"Recepcionista\"}",
+            Encoding.UTF8,
+            "application/json");
+
+        HttpResponseMessage respuesta = await clienteAdmin.PatchAsync(
+            "/api/usuarios/" + tokenPaciente.UsuarioId + "/rol",
+            contenido);
+
+        Assert.Equal(HttpStatusCode.NoContent, respuesta.StatusCode);
+
+        HttpResponseMessage consulta = await clienteAdmin.GetAsync("/api/usuarios/" + tokenPaciente.UsuarioId);
+        string cuerpo = await consulta.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, consulta.StatusCode);
+        using JsonDocument doc = JsonDocument.Parse(cuerpo);
+        JsonElement rol = doc.RootElement.GetProperty("rol");
+        Assert.Equal(JsonValueKind.String, rol.ValueKind);
+        Assert.Equal("Recepcionista", rol.GetString());
+    }
+
+    [Fact]
+    public async Task EnumInvalidoEnTexto_DevuelveBadRequest()
+    {
+        AuthToken tokenAdmin = await ObtenerTokenAdmin(_clienteAnonimo);
+        HttpClient clienteAdmin = ClienteConToken(_fabrica, tokenAdmin.Token);
+
+        StringContent contenido = new StringContent(
+            "{\"rol\":\"RolInexistente\"}",
+            Encoding.UTF8,
+            "application/json");
+
+        HttpResponseMessage respuesta = await clienteAdmin.PatchAsync(
+            "/api/usuarios/1/rol",
+            contenido);
+
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
     }
 
     private static async Task<int> CrearTurnoComoPaciente(HttpClient cliente, int odontologoId, int tratamientoId, DateTime inicio)
@@ -303,6 +396,178 @@ public class PacienteAutorizacionTests : IClassFixture<PacienteAutorizacionTests
         Assert.True(encontrado, "El turno creado no aparece en mis-turnos del paciente autenticado.");
     }
 
+    private static int _contadorPacienteVinculacion = 555100000;
+
+    private static async Task<int> CrearPacienteSinUsuarioAsync(ApiFactory fabrica, string sufijo)
+    {
+        int telefono = System.Threading.Interlocked.Increment(ref _contadorPacienteVinculacion);
+
+        using IDbConnection connection = new SqliteConnectionFactory(fabrica.ConnectionString).CreateConnection();
+        connection.Open();
+
+        const string sql = @"
+INSERT INTO Pacientes (UsuarioId, Nombre, Apellido, FechaNacimiento, Telefono, Email)
+VALUES (NULL, @Nombre, @Apellido, @FechaNacimiento, @Telefono, @Email);
+SELECT last_insert_rowid();";
+
+        return await connection.ExecuteScalarAsync<int>(
+            sql,
+            new
+            {
+                Nombre = "Paciente",
+                Apellido = "Vinculación",
+                FechaNacimiento = new DateTime(1990, 1, 1).ToString("yyyy-MM-dd HH:mm:ss"),
+                Telefono = telefono.ToString(),
+                Email = "paciente-" + sufijo + "@example.com"
+            });
+    }
+
+    private static async Task<AuthToken> RegistrarUsuarioSinPacienteAsync(HttpClient cliente, string sufijo)
+    {
+        RegisterUserRequestDto registro = new RegisterUserRequestDto
+        {
+            NombreUsuario = "usuario_" + sufijo,
+            Email = "usuario-" + sufijo + "@example.com",
+            Password = ApiFactory.ClavePacienteSintetica
+        };
+
+        HttpResponseMessage respuesta = await cliente.PostAsync("/api/Auth/register", Json(registro));
+        Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
+
+        string cuerpo = await respuesta.Content.ReadAsStringAsync();
+        using JsonDocument doc = JsonDocument.Parse(cuerpo);
+        string token = doc.RootElement.GetProperty("accessToken").GetString()!;
+        int usuarioId = doc.RootElement.GetProperty("usuarioId").GetInt32();
+
+        return new AuthToken(token, usuarioId);
+    }
+
+    [Fact]
+    public async Task Admin_PuedeVincularUsuarioPacienteAPaciente()
+    {
+        string sufijo = Guid.NewGuid().ToString("N");
+        AuthToken usuario = await RegistrarUsuarioSinPacienteAsync(_clienteAnonimo, sufijo);
+        int pacienteId = await CrearPacienteSinUsuarioAsync(_fabrica, sufijo);
+        AuthToken tokenAdmin = await ObtenerTokenAdmin(_clienteAnonimo);
+        HttpClient clienteAdmin = ClienteConToken(_fabrica, tokenAdmin.Token);
+
+        StringContent contenido = new StringContent(
+            "{\"usuarioId\":" + usuario.UsuarioId + "}",
+            Encoding.UTF8,
+            "application/json");
+
+        HttpResponseMessage respuesta = await clienteAdmin.PatchAsync(
+            "/api/Pacientes/" + pacienteId + "/vincular-usuario",
+            contenido);
+
+        Assert.Equal(HttpStatusCode.NoContent, respuesta.StatusCode);
+
+        using IDbConnection connection = new SqliteConnectionFactory(_fabrica.ConnectionString).CreateConnection();
+        connection.Open();
+        int? usuarioIdPersistido = connection.ExecuteScalar<int?>(
+            "SELECT UsuarioId FROM Pacientes WHERE Id = @Id;",
+            new { Id = pacienteId });
+
+        Assert.Equal(usuario.UsuarioId, usuarioIdPersistido);
+    }
+
+    [Fact]
+    public async Task Paciente_NoPuedeVincularUsuario()
+    {
+        string sufijo = "novinc" + Guid.NewGuid().ToString("N").Substring(0, 8);
+        AuthToken token = await RegistrarEPaciente(_clienteAnonimo, sufijo);
+        HttpClient cliente = ClienteConToken(_fabrica, token.Token);
+
+        StringContent contenido = new StringContent(
+            "{\"usuarioId\":1}",
+            Encoding.UTF8,
+            "application/json");
+
+        HttpResponseMessage respuesta = await cliente.PatchAsync(
+            "/api/Pacientes/1/vincular-usuario",
+            contenido);
+
+        Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_NoPuedeVincularUsuarioYaVinculadoAOtroPaciente()
+    {
+        string sufijo = Guid.NewGuid().ToString("N");
+        AuthToken usuario = await RegistrarUsuarioSinPacienteAsync(_clienteAnonimo, sufijo);
+        int primerPacienteId = await CrearPacienteSinUsuarioAsync(_fabrica, sufijo + "-a");
+        int segundoPacienteId = await CrearPacienteSinUsuarioAsync(_fabrica, sufijo + "-b");
+        AuthToken tokenAdmin = await ObtenerTokenAdmin(_clienteAnonimo);
+        HttpClient clienteAdmin = ClienteConToken(_fabrica, tokenAdmin.Token);
+
+        StringContent contenido = new StringContent(
+            "{\"usuarioId\":" + usuario.UsuarioId + "}",
+            Encoding.UTF8,
+            "application/json");
+
+        HttpResponseMessage primeraVinculacion = await clienteAdmin.PatchAsync(
+            "/api/Pacientes/" + primerPacienteId + "/vincular-usuario",
+            contenido);
+        Assert.Equal(HttpStatusCode.NoContent, primeraVinculacion.StatusCode);
+
+        StringContent contenidoSegundoIntento = new StringContent(
+            "{\"usuarioId\":" + usuario.UsuarioId + "}",
+            Encoding.UTF8,
+            "application/json");
+
+        HttpResponseMessage segundoIntento = await clienteAdmin.PatchAsync(
+            "/api/Pacientes/" + segundoPacienteId + "/vincular-usuario",
+            contenidoSegundoIntento);
+
+        Assert.Equal(HttpStatusCode.BadRequest, segundoIntento.StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_CreaPacienteSinCredencialesYLuegoVinculaUsuario()
+    {
+        string sufijo = Guid.NewGuid().ToString("N");
+        AuthToken usuario = await RegistrarUsuarioSinPacienteAsync(_clienteAnonimo, sufijo);
+        AuthToken tokenAdmin = await ObtenerTokenAdmin(_clienteAnonimo);
+        HttpClient clienteAdmin = ClienteConToken(_fabrica, tokenAdmin.Token);
+
+        int telefono = System.Threading.Interlocked.Increment(ref _contadorPacienteVinculacion);
+        string email = "paciente-desacoplado-" + sufijo + "@example.com";
+
+        PacienteDtoInput nuevoPaciente = new PacienteDtoInput
+        {
+            Nombre = "Paciente",
+            Apellido = "Desacoplado",
+            Email = email,
+            FechaNacimiento = new DateTime(1990, 1, 1),
+            Telefono = telefono.ToString()
+        };
+
+        HttpResponseMessage creacion = await clienteAdmin.PostAsync("/api/Paciente", Json(nuevoPaciente));
+        Assert.Equal(HttpStatusCode.Created, creacion.StatusCode);
+
+        using IDbConnection connection = new SqliteConnectionFactory(_fabrica.ConnectionString).CreateConnection();
+        connection.Open();
+        int pacienteId = connection.ExecuteScalar<int>(
+            "SELECT Id FROM Pacientes WHERE Email = @Email;",
+            new { Email = email });
+        Assert.True(pacienteId > 0);
+
+        StringContent contenido = new StringContent(
+            "{\"usuarioId\":" + usuario.UsuarioId + "}",
+            Encoding.UTF8,
+            "application/json");
+
+        HttpResponseMessage vinculacion = await clienteAdmin.PatchAsync(
+            "/api/Pacientes/" + pacienteId + "/vincular-usuario",
+            contenido);
+        Assert.Equal(HttpStatusCode.NoContent, vinculacion.StatusCode);
+
+        int? usuarioIdPersistido = connection.ExecuteScalar<int?>(
+            "SELECT UsuarioId FROM Pacientes WHERE Id = @Id;",
+            new { Id = pacienteId });
+        Assert.Equal(usuario.UsuarioId, usuarioIdPersistido);
+    }
+
     public sealed class AuthToken
     {
         public string Token { get; }
@@ -326,6 +591,9 @@ public class PacienteAutorizacionTests : IClassFixture<PacienteAutorizacionTests
 
     public class ApiFactory : WebApplicationFactory<Program>
     {
+        public const string ClaveAdminSintetica = "ClaveAdminPruebas123!";
+        public const string ClavePacienteSintetica = "ClaveSegura123!";
+
         private readonly string _rutaArchivo;
         private static bool _datosSembrados = false;
         private static readonly object _lock = new object();
@@ -344,13 +612,13 @@ public class PacienteAutorizacionTests : IClassFixture<PacienteAutorizacionTests
         {
             builder.ConfigureAppConfiguration((contexto, configuracion) =>
             {
-                configuracion.AddInMemoryCollection(new Dictionary<string, string>
+                configuracion.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Jwt:Issuer"] = "OdontoClinicaApi",
                     ["Jwt:Audience"] = "OdontoClinicaClient",
                     ["Jwt:Key"] = "CLAVE_DE_PRUEBA_SOBRE_32_CARACTERES_PARA_HMACSHA256",
                     ["Jwt:ExpireHours"] = "8",
-                    ["Seed:AdminPassword"] = string.Empty
+                    ["Seed:AdminPassword"] = ClaveAdminSintetica
                 });
             });
         }

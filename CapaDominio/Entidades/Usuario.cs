@@ -20,9 +20,17 @@ public class Usuario
     public bool EstaActivo { get; private set; }
     public List<RefreshToken> RefreshTokens { get; private set; } = new();
 
+    public void AsignarId(int id)
+    {
+        if (id <= 0) throw new ArgumentException("El ID debe ser positivo.", nameof(id));
+        if (Id > 0) throw new InvalidOperationException("El ID ya fue asignado.");
+
+        Id = id;
+    }
+
     public Usuario(int id, string nombreUsuario, string email, string passwordHash, RolUsuario rol, bool estaActivo = true)
     {
-        if (id <= 0) throw new ArgumentException("El ID debe ser positivo.");
+        if (id < 0) throw new ArgumentException("El ID no puede ser negativo.", nameof(id));
         if (string.IsNullOrWhiteSpace(nombreUsuario)) throw new ArgumentException("El nombre de usuario es obligatorio.");
         if (string.IsNullOrWhiteSpace(email)) throw new ArgumentException("El email es obligatorio.");
         if (string.IsNullOrWhiteSpace(passwordHash)) throw new ArgumentException("El hash de contraseña es obligatorio.");

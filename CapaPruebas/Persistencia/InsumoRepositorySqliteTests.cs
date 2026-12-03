@@ -17,7 +17,7 @@ public class InsumoRepositorySqliteTests
         InsumoRepositorySqlite repositorio = new InsumoRepositorySqlite(unitOfWork);
 
         Insumo insumo = new Insumo(
-            1,
+            0,
             "Anestesia Lidocaina",
             CategoriaInsumo.Anestesia,
             500,
@@ -28,10 +28,11 @@ public class InsumoRepositorySqliteTests
 
         // Act
         await repositorio.AgregarInsumo(insumo);
-        Insumo? recuperado = await repositorio.ObtenerInsumoPorId(1);
+        Insumo? recuperado = await repositorio.ObtenerInsumoPorId(insumo.Id);
 
         // Assert
         Assert.NotNull(recuperado);
+        Assert.True(insumo.Id > 0);
         Assert.Equal(insumo.Id, recuperado!.Id);
         Assert.Equal(insumo.Nombre, recuperado.Nombre);
         Assert.Equal(insumo.Categoria, recuperado.Categoria);
@@ -53,7 +54,7 @@ public class InsumoRepositorySqliteTests
         InsumoRepositorySqlite repositorio = new InsumoRepositorySqlite(unitOfWork);
 
         Insumo insumo = new Insumo(
-            2,
+            0,
             "Algodon",
             CategoriaInsumo.Descartable,
             300,
@@ -65,7 +66,7 @@ public class InsumoRepositorySqliteTests
 
         // Act
         await repositorio.AgregarInsumo(insumo);
-        Insumo? recuperado = await repositorio.ObtenerInsumoPorId(2);
+        Insumo? recuperado = await repositorio.ObtenerInsumoPorId(insumo.Id);
 
         // Assert
         Assert.NotNull(recuperado);
@@ -120,11 +121,11 @@ VALUES (1, 'Anestesia Lidocaina', 2, 500, 0, 100, 50, 300);";
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         InsumoRepositorySqlite repositorio = new InsumoRepositorySqlite(unitOfWork);
 
-        await repositorio.AgregarInsumo(
-            new Insumo(1, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500));
+        Insumo insumo = new Insumo(0, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500);
+        await repositorio.AgregarInsumo(insumo);
 
         Insumo actualizado = new Insumo(
-            1,
+            insumo.Id,
             "Anestesia Lidocaina",
             CategoriaInsumo.Anestesia,
             450,
@@ -138,23 +139,23 @@ VALUES (1, 'Anestesia Lidocaina', 2, 500, 0, 100, 50, 300);";
 
         long cantidad = await unitOfWork.Connection.ExecuteScalarAsync<long>(
             "SELECT COUNT(*) FROM MovimientosStock WHERE InsumoId = @InsumoId;",
-            new { InsumoId = 1 });
+            new { InsumoId = insumo.Id });
 
         long tipo = await unitOfWork.Connection.ExecuteScalarAsync<long>(
             "SELECT TipoMovimiento FROM MovimientosStock WHERE InsumoId = @InsumoId;",
-            new { InsumoId = 1 });
+            new { InsumoId = insumo.Id });
 
         long stockAnterior = await unitOfWork.Connection.ExecuteScalarAsync<long>(
             "SELECT StockAnterior FROM MovimientosStock WHERE InsumoId = @InsumoId;",
-            new { InsumoId = 1 });
+            new { InsumoId = insumo.Id });
 
         long stockNuevo = await unitOfWork.Connection.ExecuteScalarAsync<long>(
             "SELECT StockNuevo FROM MovimientosStock WHERE InsumoId = @InsumoId;",
-            new { InsumoId = 1 });
+            new { InsumoId = insumo.Id });
 
         long cantidadMovimiento = await unitOfWork.Connection.ExecuteScalarAsync<long>(
             "SELECT Cantidad FROM MovimientosStock WHERE InsumoId = @InsumoId;",
-            new { InsumoId = 1 });
+            new { InsumoId = insumo.Id });
 
         // Assert
         Assert.Equal(1, cantidad);
@@ -162,7 +163,7 @@ VALUES (1, 'Anestesia Lidocaina', 2, 500, 0, 100, 50, 300);";
         Assert.Equal(500, stockAnterior);
         Assert.Equal(450, stockNuevo);
         Assert.Equal(50, cantidadMovimiento);
-        Assert.Equal(450, (await repositorio.ObtenerInsumoPorId(1))!.Stock);
+        Assert.Equal(450, (await repositorio.ObtenerInsumoPorId(insumo.Id))!.Stock);
     }
 
     [Fact]
@@ -174,11 +175,11 @@ VALUES (1, 'Anestesia Lidocaina', 2, 500, 0, 100, 50, 300);";
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         InsumoRepositorySqlite repositorio = new InsumoRepositorySqlite(unitOfWork);
 
-        await repositorio.AgregarInsumo(
-            new Insumo(1, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500));
+        Insumo insumo = new Insumo(0, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500);
+        await repositorio.AgregarInsumo(insumo);
 
         Insumo actualizado = new Insumo(
-            1,
+            insumo.Id,
             "Anestesia Lidocaina",
             CategoriaInsumo.Anestesia,
             500,
@@ -192,7 +193,7 @@ VALUES (1, 'Anestesia Lidocaina', 2, 500, 0, 100, 50, 300);";
 
         long cantidad = await unitOfWork.Connection.ExecuteScalarAsync<long>(
             "SELECT COUNT(*) FROM MovimientosStock WHERE InsumoId = @InsumoId;",
-            new { InsumoId = 1 });
+            new { InsumoId = insumo.Id });
 
         // Assert
         Assert.Equal(0, cantidad);
@@ -207,11 +208,11 @@ VALUES (1, 'Anestesia Lidocaina', 2, 500, 0, 100, 50, 300);";
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         InsumoRepositorySqlite repositorio = new InsumoRepositorySqlite(unitOfWork);
 
-        await repositorio.AgregarInsumo(
-            new Insumo(1, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500));
+        Insumo insumo = new Insumo(0, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500);
+        await repositorio.AgregarInsumo(insumo);
 
         Insumo actualizado = new Insumo(
-            1,
+            insumo.Id,
             "Anestesia Lidocaina",
             CategoriaInsumo.Anestesia,
             450,
@@ -228,11 +229,11 @@ VALUES (1, 'Anestesia Lidocaina', 2, 500, 0, 100, 50, 300);";
 
         long cantidad = await unitOfWork.Connection.ExecuteScalarAsync<long>(
             "SELECT COUNT(*) FROM MovimientosStock WHERE InsumoId = @InsumoId;",
-            new { InsumoId = 1 });
+            new { InsumoId = insumo.Id });
 
         // Assert
         Assert.Equal(0, cantidad);
-        Assert.Equal(500, (await repositorio.ObtenerInsumoPorId(1))!.Stock);
+        Assert.Equal(500, (await repositorio.ObtenerInsumoPorId(insumo.Id))!.Stock);
     }
 
     [Fact]
@@ -245,24 +246,24 @@ VALUES (1, 'Anestesia Lidocaina', 2, 500, 0, 100, 50, 300);";
         InsumoRepositorySqlite insumos = new InsumoRepositorySqlite(unitOfWork);
         TratamientoRepositorySqlite tratamientos = new TratamientoRepositorySqlite(unitOfWork);
 
-        await insumos.AgregarInsumo(
-            new Insumo(1, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500));
+        Insumo insumo = new Insumo(0, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500);
+        await insumos.AgregarInsumo(insumo);
 
         await tratamientos.AgregarTratamiento(
             new Tratamiento(
-                1,
+                0,
                 "Limpieza",
                 5000m,
-                new List<TratamientoInsumo> { new TratamientoInsumo(0, 1, 1) },
+                new List<TratamientoInsumo> { new TratamientoInsumo(0, insumo.Id, 1) },
                 TimeSpan.FromMinutes(30)));
 
         // Act
         SqliteException excepcion = await Assert.ThrowsAsync<SqliteException>(
-            () => insumos.EliminarInsumo(1));
+            () => insumos.EliminarInsumo(insumo.Id));
 
         // Assert
         Assert.Equal(19, excepcion.SqliteErrorCode);
-        Assert.NotNull(await insumos.ObtenerInsumoPorId(1));
+        Assert.NotNull(await insumos.ObtenerInsumoPorId(insumo.Id));
     }
 
     [Fact]
@@ -274,8 +275,8 @@ VALUES (1, 'Anestesia Lidocaina', 2, 500, 0, 100, 50, 300);";
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         InsumoRepositorySqlite repositorio = new InsumoRepositorySqlite(unitOfWork);
 
-        await repositorio.AgregarInsumo(new Insumo(1, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500));
-        await repositorio.AgregarInsumo(new Insumo(2, "Algodon", CategoriaInsumo.Descartable, 300));
+        await repositorio.AgregarInsumo(new Insumo(0, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500));
+        await repositorio.AgregarInsumo(new Insumo(0, "Algodon", CategoriaInsumo.Descartable, 300));
 
         // Act
         List<Insumo> porNombre = await repositorio.BuscarInsumos("lidocaina");

@@ -82,11 +82,11 @@ Crear `PacienteAutorizacionTests.cs` usando `WebApplicationFactory<Program>` que
 | CU-13 | Anti-IDOR: crear turno para otro paciente | Paciente | Rechazado o sobrescrito con propio PacienteId |
 
 ## 9. Criterios de Aceptación
-- [ ] `dotnet build ProyectoOdontologia.slnx` sin errores.
-- [ ] `dotnet test --filter PacienteAutorizacion` en verde (100% de pruebas pasan).
-- [ ] Todas las pruebas usan `WebApplicationFactory<Program>` (integración real de API).
-- [ ] No se modifican controladores ni endpoints del backend.
-- [ ] No se usan datos clínicos o personales reales.
+- [x] `dotnet build ProyectoOdontologia.slnx` sin errores.
+- [x] `dotnet test --filter PacienteAutorizacion` en verde (100% de pruebas pasan).
+- [x] Todas las pruebas usan `WebApplicationFactory<Program>` (integración real de API).
+- [x] No se modifican controladores ni endpoints del backend.
+- [x] No se usan datos clínicos o personales reales.
 
 ## 10. Restricciones
 - No introducir ORM ni bases de datos distintas.

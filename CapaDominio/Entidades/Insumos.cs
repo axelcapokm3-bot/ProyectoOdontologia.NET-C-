@@ -17,11 +17,26 @@ public class Insumo
     public int StockSeguridad { get; private set; }
     public int StockMaximo { get; private set; }
 
-    public Insumo(int id, string nombre, CategoriaInsumo categoria, int stock)
+    public void AsignarId(int id)
     {
         if (id <= 0)
         {
             throw new ArgumentException("El ID debe ser mayor a cero.", nameof(id));
+        }
+
+        if (Id > 0)
+        {
+            throw new InvalidOperationException("El ID ya fue asignado.");
+        }
+
+        Id = id;
+    }
+
+    public Insumo(int id, string nombre, CategoriaInsumo categoria, int stock)
+    {
+        if (id < 0)
+        {
+            throw new ArgumentException("El ID no puede ser negativo.", nameof(id));
         }
 
         if (string.IsNullOrWhiteSpace(nombre))
@@ -259,9 +274,9 @@ public class Insumo
 
     private static void ValidarDatosBase(int id, string nombre, int stock)
     {
-        if (id <= 0)
+        if (id < 0)
         {
-            throw new ArgumentException("El ID debe ser mayor a cero.", nameof(id));
+            throw new ArgumentException("El ID no puede ser negativo.", nameof(id));
         }
 
         if (string.IsNullOrWhiteSpace(nombre))

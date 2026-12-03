@@ -11,12 +11,6 @@ using CapaDominio.Entidades;
 public class RepositorioTratamiento : IRepositorioTratamiento
 {
     private readonly ConcurrentDictionary<int, Tratamiento> _tratamientos = new();
-    private int _contadorId = 0;
-
-    public RepositorioTratamiento()
-    {
-        SincronizarContadorInicial();
-    }
 
     public Task<IEnumerable<Tratamiento>> ObtenerTodos()
     {
@@ -104,24 +98,6 @@ public class RepositorioTratamiento : IRepositorioTratamiento
             throw new ArgumentOutOfRangeException(nameof(id), "No puedes ingresar IDs negativos.");
 
         return Task.FromResult(_tratamientos.TryRemove(id, out _));
-    }
-
-    private void SincronizarContadorInicial()
-    {
-        int maximoId = 0;
-
-        foreach (int idExistente in _tratamientos.Keys)
-        {
-            if (idExistente > maximoId)
-                maximoId = idExistente;
-        }
-
-        _contadorId = maximoId;
-    }
-
-    public int IdAutoIncrementoSincrono()
-    {
-        return Interlocked.Increment(ref _contadorId);
     }
 
     public Task<Tratamiento?> ObtenerTratamientoPorIdAsync(int id, CancellationToken cancellationToken = default)

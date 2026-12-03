@@ -26,9 +26,6 @@ public class InsumosServiceTests
         // Arrange comun: se re-crea el mock y el servicio en cada prueba.
         _mockRepositorio = new Mock<IRepositorioInsumos>();
         _mockUnitOfWork = new Mock<IUnitOfWork>();
-        _mockRepositorio
-            .Setup(r => r.IdAutoIncrementoSincrono())
-            .Returns(1);
         _servicio = new InsumosService(_mockRepositorio.Object, _mockUnitOfWork.Object);
     }
 

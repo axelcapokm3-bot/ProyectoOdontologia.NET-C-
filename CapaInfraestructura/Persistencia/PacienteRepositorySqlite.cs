@@ -126,18 +126,16 @@ VALUES (@UsuarioId, @Nombre, @Apellido, @FechaNacimiento, @Telefono, @Email);";
             if (filas != 1)
                 throw new InvalidOperationException("No se pudo insertar el paciente.");
 
-            if (transaccionPropia)
-            {
-                await _unitOfWork.CommitAsync();
-
-                const string getIdSql = @"
+            const string getIdSql = @"
 SELECT last_insert_rowid();";
 
-                int generatedId = await _unitOfWork.Connection.ExecuteScalarAsync<int>(
-                    new CommandDefinition(getIdSql, transaction: _unitOfWork.Transaction));
+            int generatedId = await _unitOfWork.Connection.ExecuteScalarAsync<int>(
+                new CommandDefinition(getIdSql, transaction: _unitOfWork.Transaction));
 
-                paciente.AsignarId(generatedId);
-            }
+            paciente.AsignarId(generatedId);
+
+            if (transaccionPropia)
+                await _unitOfWork.CommitAsync();
         }
         catch
         {
@@ -229,6 +227,33 @@ LIMIT 1;";
         return Convertir(fila);
     }
 
+    public async Task VincularUsuarioAsync(int pacienteId, int usuarioId)
+    {
+        if (pacienteId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(pacienteId), "El ID del paciente debe ser positivo.");
+
+        if (usuarioId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(usuarioId), "El ID del usuario debe ser positivo.");
+
+        const string sql = @"
+UPDATE Pacientes
+SET UsuarioId = @UsuarioId
+WHERE Id = @PacienteId;";
+
+        int filas = await _unitOfWork.Connection.ExecuteAsync(
+            new CommandDefinition(
+                sql,
+                new
+                {
+                    PacienteId = pacienteId,
+                    UsuarioId = usuarioId
+                },
+                _unitOfWork.Transaction));
+
+        if (filas == 0)
+            throw new KeyNotFoundException($"No se encontró un paciente con el ID {pacienteId}.");
+    }
+
     private static Paciente Convertir(PacienteRow fila)
     {
         int id = checked((int)fila.Id);
@@ -256,6 +281,7 @@ LIMIT 1;";
     {
         return new
         {
+            Id = paciente.Id,
             UsuarioId = paciente.UsuarioId,
             Nombre = paciente.Nombre,
             Apellido = paciente.Apellido,

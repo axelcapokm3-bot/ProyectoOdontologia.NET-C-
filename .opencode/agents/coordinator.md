@@ -1,3 +1,4 @@
+
 ---
 description: Agente principal SDD. Interpreta solicitudes, coordina el flujo SDD, detecta decisiones pendientes y delega en subagentes. No implementa código.
 mode: primary

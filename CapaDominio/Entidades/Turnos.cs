@@ -21,9 +21,17 @@ public class Turno
     {
     }
 
-    public Turno(int id, DateTime fechaHoraInicio, DateTime fechaHoraFin, int pacienteId, int odontologoId, int tratamientoId)
+    public void AsignarId(int id)
     {
         if (id <= 0) throw new ArgumentException("El ID debe ser mayor a cero.", nameof(id));
+        if (Id > 0) throw new InvalidOperationException("El ID ya fue asignado.");
+
+        Id = id;
+    }
+
+    public Turno(int id, DateTime fechaHoraInicio, DateTime fechaHoraFin, int pacienteId, int odontologoId, int tratamientoId)
+    {
+        if (id < 0) throw new ArgumentException("El ID no puede ser negativo.", nameof(id));
         if (pacienteId <= 0) throw new ArgumentException("El ID del paciente debe ser positivo.", nameof(pacienteId));
         if (odontologoId <= 0) throw new ArgumentException("El ID del odontólogo debe ser positivo.", nameof(odontologoId));
         if (tratamientoId <= 0) throw new ArgumentException("El ID del tratamiento debe ser positivo.", nameof(tratamientoId));

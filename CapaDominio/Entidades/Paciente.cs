@@ -1,13 +1,16 @@
 
 namespace CapaDominio.Entidades;
 
+using CapaDominio.Excepciones;
 
 public class Paciente
 {
     public int Id { get; private set; }
     public void AsignarId(int id)
     {
-        if (id < 0) throw new ArgumentException("El ID debe ser un número positivo.", nameof(id));
+        if (id <= 0) throw new ArgumentException("El ID debe ser un número positivo.", nameof(id));
+        if (Id > 0) throw new InvalidOperationException("El ID ya fue asignado.");
+
         Id = id;
     }
     public int? UsuarioId { get; private set; }
@@ -39,5 +42,16 @@ public class Paciente
         FechaNacimiento = fechaNacimiento;
         Telefono = telefono;
         Email = email;
+    }
+
+    public void VincularUsuario(int usuarioId)
+    {
+        if (usuarioId <= 0)
+            throw new ArgumentException("El ID de usuario debe ser un número positivo.", nameof(usuarioId));
+
+        if (UsuarioId.HasValue)
+            throw new DomainException("El paciente ya está vinculado a un usuario.");
+
+        UsuarioId = usuarioId;
     }
 }

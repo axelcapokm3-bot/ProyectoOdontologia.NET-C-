@@ -8,18 +8,17 @@ public record PacienteDtoInput
     {
     }
 
-    public PacienteDtoInput(string nombre, string apellido, string email, DateTime fechaNacimiento, string telefono)
+    public PacienteDtoInput(string nombre, string apellido, string email, DateTime fechaNacimiento, string telefono, int? usuarioId = null)
     {
         Nombre = nombre;
         Apellido = apellido;
         Email = email;
         FechaNacimiento = fechaNacimiento;
         Telefono = telefono;
+        UsuarioId = usuarioId;
     }
 
     public int? UsuarioId { get; init; } = null;
-    public string? NombreUsuario { get; init; } = null;
-    public string? Password { get; init; } = null;
 
     [Required(ErrorMessage = "El nombre es obligatorio.")]
     [StringLength(50, ErrorMessage = "El nombre no puede superar los 50 caracteres.")]

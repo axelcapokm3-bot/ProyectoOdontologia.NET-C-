@@ -22,4 +22,6 @@ public interface IRepositorioPaciente
   Task<bool> EliminarPaciente(int id);
 
   Task<Paciente?> ObtenerPacientePorUsuarioIdAsync(int usuarioId);
+
+  Task VincularUsuarioAsync(int pacienteId, int usuarioId);
 }

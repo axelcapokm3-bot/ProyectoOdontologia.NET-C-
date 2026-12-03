@@ -38,14 +38,8 @@ public class TurnosServiceTests
             .Setup(r => r.ObtenerTodos())
             .ReturnsAsync(new List<Turno>());
         _mockRepositorio
-            .Setup(r => r.IdAutoIncrementoSincrono())
-            .Returns(1);
-        _mockRepositorio
             .Setup(r => r.ObtenerTurnosDelDiaAsync(It.IsAny<int>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Turno>());
-        _mockRepositorio
-            .Setup(r => r.ObtenerProximoIdAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(10);
         _mockPacientes
             .Setup(r => r.ObtenerPacientePorId(It.IsAny<int>()))
             .ReturnsAsync(EntidadesFactory.CrearPaciente(id: 1));
@@ -87,18 +81,19 @@ public class TurnosServiceTests
     }
 
     [Fact]
-    public async Task RegistrarTurnoAsync_TurnoValido_UsaIdAutoIncrementoParaInstanciarLaEntidad()
+    public async Task RegistrarTurnoAsync_TurnoValido_LaEntidadRecibeElIdAsignadoPorElRepositorio()
     {
-        // Arrange: ID generado distinto a cualquier dato del DTO para detectar mapeos erroneos.
+        // Arrange: el repositorio asigna el ID autogenerado, distinto a cualquier dato del DTO.
         _mockRepositorio
-            .Setup(r => r.IdAutoIncrementoSincrono())
-            .Returns(42);
+            .Setup(r => r.AgregarTurno(It.IsAny<Turno>()))
+            .Callback<Turno>(turno => turno.AsignarId(42))
+            .Returns(Task.CompletedTask);
         TurnoDtoInput dto = CrearTurnoDto(odontologoId: 2, pacienteId: 7);
 
         // Act
         await _servicio.RegistrarTurnoAsync(dto);
 
-        // Assert: el ID del turno proviene del repositorio, NUNCA de PacienteId.
+        // Assert: el ID lo asigna el repositorio; el servicio no lo inventa ni lo toma de PacienteId.
         _mockRepositorio.Verify(
             r => r.AgregarTurno(It.Is<Turno>(t => t.Id == 42 && t.PacienteId == 7 && t.OdontologoId == 2)),
             Times.Once);
@@ -178,7 +173,6 @@ public class TurnosServiceTests
 
         // Assert
         _mockRepositorio.Verify(r => r.AgregarTurno(It.IsAny<Turno>()), Times.Once);
-        _mockRepositorio.Verify(r => r.IdAutoIncrementoSincrono(), Times.Exactly(2));
     }
 
     [Fact]
@@ -532,7 +526,8 @@ public class TurnosServiceTests
             .Setup(r => r.ObtenerTratamientoPorIdAsync(5, It.IsAny<CancellationToken>()))
             .ReturnsAsync(tratamiento);
         _mockRepositorio
-            .Setup(r => r.ObtenerProximoIdAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.AgregarTurnoAsync(It.IsAny<Turno>(), It.IsAny<CancellationToken>()))
+            .Callback<Turno, CancellationToken>((turno, _) => turno.AsignarId(77))
             .ReturnsAsync(77);
 
         CrearTurnoRequestDto dto = new CrearTurnoRequestDto

@@ -6,7 +6,7 @@
 - **Dependencias:** Ninguna.
 - **Resultado esperado:** El csproj compila y el paquete está disponible para los tests de integración.
 - **Pruebas necesarias:** `dotnet build` sin errores.
-- **Estado:** pendiente
+- **Estado:** completada
 
 ## T-02: Crear PacienteAutorizacionTests.cs
 - **Archivo:** `CapaPruebas/PacienteAutorizacionTests.cs`
@@ -14,7 +14,7 @@
 - **Dependencias:** T-01.
 - **Resultado esperado:** Archivo de tests creado con todos los escenarios implementados sin lambdas, sin switch expressions, sin try-catch en controladores.
 - **Pruebas necesarias:** `dotnet test --filter PacienteAutorizacion` en verde.
-- **Estado:** pendiente
+- **Estado:** completada
 
 ## T-03: Ejecutar build y tests
 - **Archivo:** `ProyectoOdontologia.slnx`
@@ -22,7 +22,7 @@
 - **Dependencias:** T-01, T-02.
 - **Resultado esperado:** Build sin errores, 100% de pruebas pasan.
 - **Pruebas necesarias:** Verificación de salida de `dotnet test`.
-- **Estado:** pendiente
+- **Estado:** completada
 
 ## T-04: Review y reporte final
 - **Archivo:** Todos los archivos modificados/creados.
@@ -30,4 +30,4 @@
 - **Dependencias:** T-03.
 - **Resultado esperado:** Informe de revisión sin hallazgos críticos.
 - **Pruebas necesarias:** Ninguna (revisión manual).
-- **Estado:** pendiente
+- **Estado:** completada

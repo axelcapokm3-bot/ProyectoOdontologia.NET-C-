@@ -14,33 +14,34 @@ public class SqlitePersistenciaIntegrationTests
         await using SqliteTestDatabase baseDeDatos = new();
         await baseDeDatos.InicializarAsync();
 
+        Insumo insumo = new Insumo(0, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 300, 0, 100, 50, 80, 300);
+
         await using (UnitOfWorkSqlite escritura = baseDeDatos.CrearUnitOfWork())
         {
             InsumoRepositorySqlite repositorio = new InsumoRepositorySqlite(escritura);
 
-            await repositorio.AgregarInsumo(
-                new Insumo(1, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 300, 0, 100, 50, 80, 300));
+            await repositorio.AgregarInsumo(insumo);
 
             await repositorio.ActualizarInsumo(
-                new Insumo(1, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 260, 0, 100, 50, 80, 300));
+                new Insumo(insumo.Id, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 260, 0, 100, 50, 80, 300));
         }
 
         // Act
         await using UnitOfWorkSqlite lectura = baseDeDatos.CrearUnitOfWork();
         InsumoRepositorySqlite repositorioLectura = new InsumoRepositorySqlite(lectura);
-        Insumo? recuperado = await repositorioLectura.ObtenerInsumoPorId(1);
+        Insumo? recuperado = await repositorioLectura.ObtenerInsumoPorId(insumo.Id);
 
         long movimientos = await lectura.Connection.ExecuteScalarAsync<long>(
             "SELECT COUNT(*) FROM MovimientosStock WHERE InsumoId = @InsumoId;",
-            new { InsumoId = 1 });
+            new { InsumoId = insumo.Id });
 
         long tipo = await lectura.Connection.ExecuteScalarAsync<long>(
             "SELECT TipoMovimiento FROM MovimientosStock WHERE InsumoId = @InsumoId;",
-            new { InsumoId = 1 });
+            new { InsumoId = insumo.Id });
 
         long cantidad = await lectura.Connection.ExecuteScalarAsync<long>(
             "SELECT Cantidad FROM MovimientosStock WHERE InsumoId = @InsumoId;",
-            new { InsumoId = 1 });
+            new { InsumoId = insumo.Id });
 
         // Assert
         Assert.NotNull(recuperado);

@@ -14,7 +14,7 @@ public class TurnosServiceSqliteTests
         TratamientoRepositorySqlite tratamientos = new TratamientoRepositorySqlite(unitOfWork);
         await tratamientos.AgregarTratamiento(
             new Tratamiento(
-                1,
+                0,
                 "Consulta",
                 1000m,
                 new List<TratamientoInsumo>(),
@@ -23,7 +23,7 @@ public class TurnosServiceSqliteTests
         PacienteRepositorySqlite pacientes = new PacienteRepositorySqlite(unitOfWork);
         await pacientes.AgregarPaciente(
             new Paciente(
-                1,
+                0,
                 "Paciente",
                 "Uno",
                 new DateTime(1990, 1, 1),
@@ -31,7 +31,7 @@ public class TurnosServiceSqliteTests
                 "paciente1@example.com"));
         await pacientes.AgregarPaciente(
             new Paciente(
-                2,
+                0,
                 "Paciente",
                 "Dos",
                 new DateTime(1991, 1, 1),
@@ -43,7 +43,7 @@ public class TurnosServiceSqliteTests
         OdontologoRepositorySqlite odontologos = new OdontologoRepositorySqlite(unitOfWork);
         await odontologos.AgregarOdontologo(
             new Odontologo(
-                1,
+                0,
                 "Odontologo Uno",
                 "MAT-1234",
                 "Odontologia General",
@@ -95,20 +95,20 @@ public class TurnosServiceSqliteTests
         PacienteRepositorySqlite pacientes = new PacienteRepositorySqlite(unitOfWork);
         TurnoRepositorySqlite turnos = new TurnoRepositorySqlite(unitOfWork);
 
-        await insumos.AgregarInsumo(
-            new Insumo(10, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500));
+        Insumo insumo = new Insumo(0, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500);
+        await insumos.AgregarInsumo(insumo);
 
         await tratamientos.AgregarTratamiento(
             new Tratamiento(
-                1,
+                0,
                 "Extracción",
                 4000m,
-                new List<TratamientoInsumo> { new TratamientoInsumo(0, 10, 4) },
+                new List<TratamientoInsumo> { new TratamientoInsumo(0, insumo.Id, 4) },
                 TimeSpan.FromMinutes(45)));
 
         await pacientes.AgregarPaciente(
             new Paciente(
-                1,
+                0,
                 "Paciente",
                 "Uno",
                 new DateTime(1990, 1, 1),
@@ -120,7 +120,7 @@ public class TurnosServiceSqliteTests
         OdontologoRepositorySqlite odontologos = new OdontologoRepositorySqlite(unitOfWork);
         await odontologos.AgregarOdontologo(
             new Odontologo(
-                1,
+                0,
                 "Odontologo Uno",
                 "MAT-1234",
                 "Odontologia General",
@@ -152,13 +152,13 @@ public class TurnosServiceSqliteTests
         Assert.NotNull(turno);
         Assert.Equal(EstadoTurno.Completado, turno!.Estado);
 
-        Insumo? insumo = await insumos.ObtenerInsumoPorId(10);
-        Assert.NotNull(insumo);
-        Assert.Equal(496, insumo!.Stock);
+        Insumo? insumoRecuperado = await insumos.ObtenerInsumoPorId(insumo.Id);
+        Assert.NotNull(insumoRecuperado);
+        Assert.Equal(496, insumoRecuperado!.Stock);
 
         int movimientos = await unitOfWork.Connection.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM MovimientosStock WHERE InsumoId = @InsumoId AND TipoMovimiento = @Tipo;",
-            new { InsumoId = 10, Tipo = (int)TipoMovimientoStock.Salida });
+            new { InsumoId = insumo.Id, Tipo = (int)TipoMovimientoStock.Salida });
 
         Assert.Equal(1, movimientos);
     }

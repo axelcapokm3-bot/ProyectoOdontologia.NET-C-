@@ -11,12 +11,6 @@ using CapaDominio.Entidades;
 public class RepositorioInsumos : IRepositorioInsumos
 {
     private readonly ConcurrentDictionary<int, Insumo> _insumos = new();
-    private int _contadorId = 0;
-
-    public RepositorioInsumos()
-    {
-        SincronizarContadorInicial();
-    }
 
     public Task<IEnumerable<Insumo>> ObtenerTodos()
     {
@@ -107,21 +101,4 @@ public class RepositorioInsumos : IRepositorioInsumos
         return Task.FromResult(_insumos.TryRemove(id, out _));
     }
 
-    private void SincronizarContadorInicial()
-    {
-        int maximoId = 0;
-
-        foreach (int idExistente in _insumos.Keys)
-        {
-            if (idExistente > maximoId)
-                maximoId = idExistente;
-        }
-
-        _contadorId = maximoId;
-    }
-
-    public int IdAutoIncrementoSincrono()
-    {
-        return Interlocked.Increment(ref _contadorId);
-    }
 }

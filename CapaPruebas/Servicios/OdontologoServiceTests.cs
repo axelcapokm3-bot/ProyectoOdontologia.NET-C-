@@ -22,9 +22,6 @@ public class OdontologoServiceTests
             .Setup(r => r.ObtenerTodos())
             .ReturnsAsync(new List<Odontologo>());
         _mockOdontologos
-            .Setup(r => r.IdAutoIncrementoSincrono())
-            .Returns(1);
-        _mockOdontologos
             .Setup(r => r.ObtenerOdontologoPorId(It.IsAny<int>()))
             .ReturnsAsync((Odontologo?)null);
 
@@ -49,7 +46,6 @@ public class OdontologoServiceTests
         // Assert
         _mockOdontologos.Verify(
             r => r.AgregarOdontologo(It.Is<Odontologo>(o =>
-                o.Id == 1 &&
                 o.Matricula == "MP-1234")),
             Times.Once);
         _mockUnitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);

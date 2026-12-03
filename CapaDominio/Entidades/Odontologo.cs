@@ -10,9 +10,17 @@ public class Odontologo
     public string Especialidad { get; private set; }
     public string Telefono { get; private set; }
 
-    public Odontologo(int id, string nombre, string matricula, string especialidad, string telefono, int? usuarioId = null)
+    public void AsignarId(int id)
     {
         if (id <= 0) throw new ArgumentException("El ID debe ser mayor a cero.", nameof(id));
+        if (Id > 0) throw new InvalidOperationException("El ID ya fue asignado.");
+
+        Id = id;
+    }
+
+    public Odontologo(int id, string nombre, string matricula, string especialidad, string telefono, int? usuarioId = null)
+    {
+        if (id < 0) throw new ArgumentException("El ID no puede ser negativo.", nameof(id));
         if (string.IsNullOrWhiteSpace(nombre)) throw new ArgumentException("El nombre es obligatorio.", nameof(nombre));
         if (string.IsNullOrWhiteSpace(matricula)) throw new ArgumentException("La matrícula es obligatoria.", nameof(matricula));
         if (string.IsNullOrWhiteSpace(especialidad)) throw new ArgumentException("La especialidad es obligatoria.", nameof(especialidad));

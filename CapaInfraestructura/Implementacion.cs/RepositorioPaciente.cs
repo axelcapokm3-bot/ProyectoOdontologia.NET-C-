@@ -12,12 +12,6 @@ using CapaDominio.Entidades;
 public class RepositorioPaciente : IRepositorioPaciente
 {
     private readonly ConcurrentDictionary<int, Paciente> _pacientes = new();
-    private int _contadorId = 0;
-
-    public RepositorioPaciente()
-    {
-        SincronizarContadorInicial();
-    }
 
     public Task<IEnumerable<Paciente>> ObtenerTodos()
     {
@@ -113,24 +107,6 @@ public class RepositorioPaciente : IRepositorioPaciente
         return Task.FromResult(_pacientes.TryRemove(id, out _));
     }
 
-    private void SincronizarContadorInicial()
-    {
-        int maximoId = 0;
-
-        foreach (int idExistente in _pacientes.Keys)
-        {
-            if (idExistente > maximoId)
-                maximoId = idExistente;
-        }
-
-        _contadorId = maximoId;
-    }
-
-    public int IdAutoIncrementoSincrono()
-    {
-        return Interlocked.Increment(ref _contadorId);
-    }
-
     public Task<Paciente?> ObtenerPacientePorUsuarioIdAsync(int usuarioId)
     {
         foreach (Paciente paciente in _pacientes.Values)
@@ -142,5 +118,22 @@ public class RepositorioPaciente : IRepositorioPaciente
         }
 
         return Task.FromResult<Paciente?>(null);
+    }
+
+    public Task VincularUsuarioAsync(int pacienteId, int usuarioId)
+    {
+        if (pacienteId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(pacienteId), "El ID del paciente debe ser positivo.");
+
+        if (usuarioId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(usuarioId), "El ID del usuario debe ser positivo.");
+
+        if (!_pacientes.TryGetValue(pacienteId, out Paciente? paciente))
+            throw new KeyNotFoundException($"No se encontró un paciente con el ID {pacienteId}.");
+
+        paciente.VincularUsuario(usuarioId);
+        _pacientes[pacienteId] = paciente;
+
+        return Task.CompletedTask;
     }
 }
