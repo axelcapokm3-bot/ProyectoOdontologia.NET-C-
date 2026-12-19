@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using CapaAplicacion.Interfaces;
+using CapaAplicacion.Utilidades;
 using CapaDominio.Entidades;
 using Dapper;
 
@@ -72,9 +73,9 @@ WHERE Id = @Id;";
 SELECT Id, UsuarioId, Nombre, Matricula, Especialidad, Telefono
 FROM Odontologos
 WHERE CAST(Id AS TEXT) = @Texto
-   OR Nombre LIKE @Patron
-   OR Matricula LIKE @Patron
-   OR Especialidad LIKE @Patron
+   OR Nombre LIKE @Patron COLLATE NOCASE ESCAPE '\'
+   OR Matricula LIKE @Patron COLLATE NOCASE ESCAPE '\'
+   OR Especialidad LIKE @Patron COLLATE NOCASE ESCAPE '\'
 ORDER BY Nombre;";
 
         IEnumerable<OdontologoRow> resultado = await _unitOfWork.Connection.QueryAsync<OdontologoRow>(
@@ -83,7 +84,7 @@ ORDER BY Nombre;";
                 new
                 {
                     Texto = busqueda,
-                    Patron = "%" + busqueda + "%"
+                    Patron = LikeHelper.ConstruirPatronLike(busqueda)
                 },
                 _unitOfWork.Transaction));
 

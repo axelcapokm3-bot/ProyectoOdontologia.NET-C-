@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#043440">
   <title>OdontoCare — Panel clínico</title>
+  <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -330,9 +331,9 @@
         <div class="modulo-actions">
           <div class="search-box">
             <span class="material-symbols-outlined" aria-hidden="true">search</span>
-            <input type="text" id="search-tratamientos" placeholder="Buscar tratamiento…" aria-label="Buscar tratamiento" autocomplete="off">
+            <input type="search" id="search-tratamientos" placeholder="Buscar tratamiento…" aria-label="Buscar tratamiento" autocomplete="off">
           </div>
-          <button class="button button-primary" id="btnNuevoTratamiento" type="button">
+          <button class="button button-ghost" id="btnNuevoTratamiento" type="button">
             <span class="material-symbols-outlined" aria-hidden="true">add</span>
             <span>Nuevo tratamiento</span>
           </button>
@@ -652,21 +653,27 @@
     </div>
   </dialog>
 
-  <!-- Modal: Solicitar Turno (Paciente) -->
+  <!-- Modal: Solicitar Turno -->
   <dialog id="modalSolicitarTurno" class="modal-dialog" aria-labelledby="solicitarTurnoTitle">
     <form id="formSolicitarTurno" novalidate>
       <div class="modal-header">
         <div class="modal-heading">
           <p class="modal-eyebrow">Solicitar turno</p>
           <h3 id="solicitarTurnoTitle">Nuevo turno</h3>
-          <p class="text-muted">Seleccione el profesional, el tratamiento y la fecha y hora deseada.</p>
+          <p class="text-muted">Seleccione el profesional, el tratamiento, la fecha y un horario disponible.</p>
         </div>
-        <button class="icon-button modal-close" type="button" aria-label="Cerrar">
+        <button class="icon-button modal-close" id="modalSolicitarTurnoClose" type="button" aria-label="Cerrar">
           <span class="material-symbols-outlined" aria-hidden="true">close</span>
         </button>
       </div>
       <div class="modal-body">
         <div class="form-grid">
+          <label class="field-label span-2 hidden" id="campoPacienteTurno">
+            Paciente
+            <select id="selectPacienteTurno" class="form-select">
+              <option value="">Seleccionar paciente…</option>
+            </select>
+          </label>
           <label class="field-label">
             Odontólogo
             <select id="selectOdontologoTurno" class="form-select" required>
@@ -680,14 +687,33 @@
             </select>
           </label>
           <label class="field-label">
-            Fecha y hora
-            <input type="datetime-local" id="inputFechaHoraTurno" class="form-input" required />
+            Fecha
+            <input type="date" id="inputFechaTurno" class="form-input" required />
           </label>
+          <div class="field-label span-2 hidden" id="campoDuracionTurno">
+            <span>Duración (minutos)</span>
+            <div class="duration-chips" id="chipsDuracionTurno" role="group" aria-label="Duración rápida del turno">
+              <button type="button" class="duration-chip" data-duracion="15" aria-pressed="false">15m</button>
+              <button type="button" class="duration-chip" data-duracion="30" aria-pressed="false">30m</button>
+              <button type="button" class="duration-chip" data-duracion="45" aria-pressed="false">45m</button>
+              <button type="button" class="duration-chip" data-duracion="60" aria-pressed="false">60m</button>
+            </div>
+            <input type="number" id="inputDuracionTurno" class="form-input" min="1" max="1440" step="1" value="30" placeholder="Duración personalizada (min)" aria-label="Duración personalizada en minutos">
+          </div>
         </div>
+        <div class="slots-panel">
+          <div class="slots-panel-header">
+            <h4>Horarios disponibles</h4>
+            <span class="text-muted" id="slotsResumen"></span>
+          </div>
+          <div class="slots-grid" id="slotsDisponibles" role="group" aria-label="Horarios disponibles"></div>
+        </div>
+        <input type="hidden" id="inputFechaHoraTurno" value="">
+        <input type="hidden" id="inputFechaHoraFinTurno" value="">
       </div>
       <div class="modal-footer">
         <button class="button button-ghost" type="button" id="modalSolicitarTurnoCancel">Cancelar</button>
-        <button class="button button-primary" type="submit">Solicitar turno</button>
+        <button class="button button-primary" type="submit" id="btnEnviarSolicitudTurno" disabled>Solicitar turno</button>
       </div>
     </form>
   </dialog>

@@ -114,4 +114,63 @@ public class OdontologoRepositorySqliteTests
         Assert.True(eliminado);
         Assert.Null(despuesDeEliminar);
     }
+
+    [Fact]
+    public async Task BuscarOdontologos_CriterioParcial_InsensibleAMayusculas_RetornaCoincidencias()
+    {
+        // Arrange
+        await using SqliteTestDatabase baseDeDatos = new SqliteTestDatabase();
+        await baseDeDatos.InicializarAsync();
+        await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
+        OdontologoRepositorySqlite repositorio = new OdontologoRepositorySqlite(unitOfWork);
+        UsuarioRepositorySqlite usuarios = new UsuarioRepositorySqlite(unitOfWork);
+
+        Usuario usuario = await CrearUsuarioAsync(usuarios, "carlos", "carlos@example.com");
+        Odontologo odontologo = new Odontologo(
+            0,
+            "Roberto",
+            "MAT-500",
+            "Ortodoncia",
+            "12345678",
+            usuario.Id);
+
+        await repositorio.AgregarOdontologo(odontologo);
+
+        // Act
+        List<Odontologo> resultados = await repositorio.BuscarOdontologos("ortodon");
+
+        // Assert
+        Odontologo unico = Assert.Single(resultados);
+        Assert.Equal(odontologo.Id, unico.Id);
+    }
+
+    [Fact]
+    public async Task BuscarOdontologos_CriterioConPorcentaje_BuscaCaracterLiteralmente()
+    {
+        // Arrange
+        await using SqliteTestDatabase baseDeDatos = new SqliteTestDatabase();
+        await baseDeDatos.InicializarAsync();
+        await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
+        OdontologoRepositorySqlite repositorio = new OdontologoRepositorySqlite(unitOfWork);
+        UsuarioRepositorySqlite usuarios = new UsuarioRepositorySqlite(unitOfWork);
+
+        Usuario usuarioUno = await CrearUsuarioAsync(usuarios, "carlos", "carlos@example.com");
+
+        Odontologo conPorcentaje = new Odontologo(
+            0,
+            "Roberto",
+            "MAT-50%",
+            "50 por ciento",
+            "12345678",
+            usuarioUno.Id);
+
+        await repositorio.AgregarOdontologo(conPorcentaje);
+
+        // Act
+        List<Odontologo> resultados = await repositorio.BuscarOdontologos("50%");
+
+        // Assert
+        Odontologo unico = Assert.Single(resultados);
+        Assert.Equal(conPorcentaje.Id, unico.Id);
+    }
 }

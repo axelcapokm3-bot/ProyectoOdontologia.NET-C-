@@ -1,7 +1,7 @@
 namespace ProyectoOdontologia.Tests.Servicios;
 
 using global::CapaDominio.Entidades;
-using global::CapaDominio.Excepciones;
+using global::ProyectoOdontologia.CapaAplicacion.Excepciones;
 using Moq;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
 using ProyectoOdontologia.CapaAplicacion.DtosOutput;
@@ -58,7 +58,7 @@ public class AuthServiceRegistroPacienteTests
         {
             NombreUsuario = "paciente1",
             Email = "paciente@email.com",
-            Password = "Password123",
+            Password = "Pass1",
             Nombre = "Juan",
             Apellido = "Perez",
             FechaNacimiento = new DateTime(1990, 5, 15),
@@ -114,7 +114,7 @@ public class AuthServiceRegistroPacienteTests
             .ReturnsAsync(new Usuario(1, "paciente1", "otro@email.com", "hash", RolUsuario.Paciente));
 
         // Act & Assert
-        await Assert.ThrowsAsync<DomainException>(() => _servicio.RegistrarPacienteAsync(request));
+        await Assert.ThrowsAsync<AplicacionException>(() => _servicio.RegistrarPacienteAsync(request));
         _mockRepositorioUsuario.Verify(r => r.AgregarAsync(It.IsAny<Usuario>()), Times.Never);
         _mockUnitOfWork.Verify(u => u.CommitAsync(), Times.Never);
     }
@@ -134,7 +134,7 @@ public class AuthServiceRegistroPacienteTests
             .ReturnsAsync(new Usuario(1, "otro", "paciente@email.com", "hash", RolUsuario.Paciente));
 
         // Act & Assert
-        await Assert.ThrowsAsync<DomainException>(() => _servicio.RegistrarPacienteAsync(request));
+        await Assert.ThrowsAsync<AplicacionException>(() => _servicio.RegistrarPacienteAsync(request));
         _mockRepositorioUsuario.Verify(r => r.AgregarAsync(It.IsAny<Usuario>()), Times.Never);
         _mockUnitOfWork.Verify(u => u.CommitAsync(), Times.Never);
     }

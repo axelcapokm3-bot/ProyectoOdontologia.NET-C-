@@ -1,7 +1,7 @@
 namespace ProyectoOdontologia.Tests.Servicios;
 
 using CapaDominio.Entidades;
-using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using Moq;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
 using ProyectoOdontologia.CapaAplicacion.ServiciosAplicacion;
@@ -56,7 +56,7 @@ public class OdontologoServiceTests
     public async Task ObtenerOdontologoPorIdAsync_IdInexistente_LanzaOdontologoNoEncontrado()
     {
         // Act & Assert
-        await Assert.ThrowsAsync<OdontologoNoEncontradoException>(
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(
             () => _servicio.ObtenerOdontologoPorIdAsync(99));
     }
 
@@ -64,7 +64,7 @@ public class OdontologoServiceTests
     public async Task EliminarOdontologoAsync_IdInexistente_LanzaOdontologoNoEncontrado()
     {
         // Act & Assert
-        await Assert.ThrowsAsync<OdontologoNoEncontradoException>(
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(
             () => _servicio.EliminarOdontologoAsync(99));
 
         _mockOdontologos.Verify(r => r.EliminarOdontologo(It.IsAny<int>()), Times.Never);

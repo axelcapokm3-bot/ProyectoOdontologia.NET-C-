@@ -4,6 +4,7 @@ using CapaDominio.Entidades;
 using CapaDominio.Excepciones;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
 using ProyectoOdontologia.CapaAplicacion.DtosOutput;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 
 namespace CapaAplicacion.Seguridad.Servicios;
 
@@ -52,7 +53,14 @@ public class UsuarioAdminService : IUsuarioAdminService
         if (usuario is null)
             throw new KeyNotFoundException($"No se encontro un usuario con el ID {usuarioId}.");
 
-        usuario.AsignarRol(nuevoRol);
+        try
+        {
+            usuario.AsignarRol(nuevoRol);
+        }
+        catch (DomainException ex)
+        {
+            throw TraductorExcepcionesDominio.Traducir(ex);
+        }
 
         await _repositorioUsuario.ActualizarAsync(usuario);
     }

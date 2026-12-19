@@ -7,7 +7,6 @@ public record CrearTurnoRequestDto
     [Required(ErrorMessage = "La fecha y hora de inicio son obligatorias.")]
     public DateTime FechaHoraInicio { get; init; }
 
-    [Range(1, int.MaxValue, ErrorMessage = "El ID del paciente debe ser mayor a 0.")]
     public int PacienteId { get; init; }
 
     [Range(1, int.MaxValue, ErrorMessage = "El ID del odontólogo debe ser mayor a 0.")]

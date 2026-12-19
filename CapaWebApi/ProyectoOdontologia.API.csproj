@@ -14,7 +14,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\CapaDominio\ProyectoOdontologia.Domain.csproj" />
     <ProjectReference Include="..\CapaAplicacion\ProyectoOdontologia.Application.csproj" />
     <ProjectReference Include="..\CapaInfraestructura\ProyectoOdontologia.Infrastructure.csproj" />
   </ItemGroup>

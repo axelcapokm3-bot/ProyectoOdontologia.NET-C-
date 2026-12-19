@@ -7,6 +7,7 @@ using CapaInfraestructura.Persistencia;
 using CapaInfraestructura.Servicios;
 using CapaWebApi.Middlewares;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Text;
@@ -105,12 +106,26 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("PermitirTodo", policy =>
+    var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? new string[0];
+
+    if (allowedOrigins.Length > 0)
     {
-        policy.AllowAnyOrigin()
-              .AllowAnyMethod()
-              .AllowAnyHeader();
-    });
+        options.AddPolicy("CorsConOrigenes", policy =>
+        {
+            policy.WithOrigins(allowedOrigins)
+                  .AllowAnyMethod()
+                  .AllowAnyHeader();
+        });
+    }
+    else
+    {
+        options.AddPolicy("PermitirTodo", policy =>
+        {
+            policy.AllowAnyOrigin()
+                  .AllowAnyMethod()
+                  .AllowAnyHeader();
+        });
+    }
 });
 
 builder.Services.AddProblemDetails();
@@ -137,13 +152,23 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+
+    string frontendPath = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "CapaDePresentacion"));
+    if (Directory.Exists(frontendPath))
+    {
+        var frontendProvider = new PhysicalFileProvider(frontendPath);
+        app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = frontendProvider });
+        app.UseStaticFiles(new StaticFileOptions { FileProvider = frontendProvider });
+    }
 }
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 app.UseRouting();
 
-app.UseCors("PermitirTodo");
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? new string[0];
+string corsPolicyName = allowedOrigins.Length > 0 ? "CorsConOrigenes" : "PermitirTodo";
+app.UseCors(corsPolicyName);
 
 app.UseAuthentication();
 

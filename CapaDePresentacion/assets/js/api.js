@@ -124,5 +124,16 @@ const Api = {
   login(payload) { return this.request("Auth/login", { method: "POST", body: JSON.stringify(payload) }); },
   register(payload) { return this.request("Auth/register", { method: "POST", body: JSON.stringify(payload) }); },
   registroPaciente(payload) { return this.request("Auth/registro", { method: "POST", body: JSON.stringify(payload) }); },
-  refresh(payload) { return this.request("Auth/refresh", { method: "POST", body: JSON.stringify(payload) }); }
+  refresh(payload) { return this.request("Auth/refresh", { method: "POST", body: JSON.stringify(payload) }); },
+
+  turnos: {
+    obtenerDisponibles(odontologoId, fecha, duracionMinutos = 30) {
+      const query = [
+        `odontologoId=${encodeURIComponent(odontologoId)}`,
+        `fecha=${encodeURIComponent(fecha)}`,
+        `duracionMinutos=${encodeURIComponent(duracionMinutos)}`
+      ].join("&");
+      return Api.request(`turnos/disponibles?${query}`);
+    }
+  }
 };

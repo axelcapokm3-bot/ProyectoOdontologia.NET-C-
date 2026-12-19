@@ -53,6 +53,11 @@ public class IdAutoIncrementoConcurrenciaTests
 
         await odontologos.AgregarOdontologo(odontologo);
 
+        int maxInsumo = await unitOfWork.Connection.ExecuteScalarAsync<int>(
+            "SELECT COALESCE(MAX(Id), 0) FROM Insumos;");
+        int maxTratamiento = await unitOfWork.Connection.ExecuteScalarAsync<int>(
+            "SELECT COALESCE(MAX(Id), 0) FROM Tratamientos;");
+
         Insumo insumo = new(0, "Anestesia", CategoriaInsumo.Anestesia, 100);
         await insumos.AgregarInsumo(insumo);
 
@@ -85,8 +90,8 @@ public class IdAutoIncrementoConcurrenciaTests
         Assert.Equal(2, usuarioOdontologo.Id);
         Assert.Equal(1, paciente.Id);
         Assert.Equal(1, odontologo.Id);
-        Assert.Equal(1, insumo.Id);
-        Assert.Equal(1, tratamiento.Id);
+        Assert.Equal(maxInsumo + 1, insumo.Id);
+        Assert.Equal(maxTratamiento + 1, tratamiento.Id);
         Assert.Equal(1, turno.Id);
         Assert.Equal(turno.Id, idTurno);
 
@@ -106,6 +111,9 @@ public class IdAutoIncrementoConcurrenciaTests
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         InsumoRepositorySqlite repositorio = new(unitOfWork);
 
+        int maxInsumo = await unitOfWork.Connection.ExecuteScalarAsync<int>(
+            "SELECT COALESCE(MAX(Id), 0) FROM Insumos;");
+
         Insumo primero = new(0, "Insumo Uno", CategoriaInsumo.Anestesia, 100);
         Insumo segundo = new(0, "Insumo Dos", CategoriaInsumo.Descartable, 200);
         Insumo tercero = new(0, "Insumo Tres", CategoriaInsumo.Instrumental, 300);
@@ -116,9 +124,9 @@ public class IdAutoIncrementoConcurrenciaTests
         await repositorio.AgregarInsumo(tercero);
 
         // Assert
-        Assert.Equal(1, primero.Id);
-        Assert.Equal(2, segundo.Id);
-        Assert.Equal(3, tercero.Id);
+        Assert.Equal(maxInsumo + 1, primero.Id);
+        Assert.Equal(maxInsumo + 2, segundo.Id);
+        Assert.Equal(maxInsumo + 3, tercero.Id);
     }
 
     [Fact]
@@ -130,13 +138,15 @@ public class IdAutoIncrementoConcurrenciaTests
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         InsumoRepositorySqlite repositorio = new(unitOfWork);
         Insumo insumo = new(0, "Insumo Uno", CategoriaInsumo.Anestesia, 100);
+        int maxInsumo = await unitOfWork.Connection.ExecuteScalarAsync<int>(
+            "SELECT COALESCE(MAX(Id), 0) FROM Insumos;");
 
         // Act
         await unitOfWork.IniciarTransaccionAsync();
         await repositorio.AgregarInsumo(insumo);
 
         // Assert
-        Assert.Equal(1, insumo.Id);
+        Assert.Equal(maxInsumo + 1, insumo.Id);
 
         await unitOfWork.RollbackAsync();
         Assert.Null(await repositorio.ObtenerInsumoPorId(insumo.Id));

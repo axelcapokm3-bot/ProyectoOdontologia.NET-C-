@@ -1,7 +1,7 @@
 namespace ProyectoOdontologia.Tests.Persistencia;
 
 using CapaDominio.Entidades;
-using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using CapaInfraestructura.Persistencia;
 using Dapper;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
@@ -9,16 +9,16 @@ using ProyectoOdontologia.CapaAplicacion.ServiciosAplicacion;
 
 public class TurnosServiceSqliteTests
 {
-    private static async Task<TurnosService> CrearServicioAsync(UnitOfWorkSqlite unitOfWork)
+    private static async Task<(TurnosService Servicio, int TratamientoId)> CrearServicioAsync(UnitOfWorkSqlite unitOfWork)
     {
         TratamientoRepositorySqlite tratamientos = new TratamientoRepositorySqlite(unitOfWork);
-        await tratamientos.AgregarTratamiento(
-            new Tratamiento(
-                0,
-                "Consulta",
-                1000m,
-                new List<TratamientoInsumo>(),
-                TimeSpan.FromMinutes(45)));
+        Tratamiento tratamiento = new Tratamiento(
+            0,
+            "Consulta",
+            1000m,
+            new List<TratamientoInsumo>(),
+            TimeSpan.FromMinutes(45));
+        await tratamientos.AgregarTratamiento(tratamiento);
 
         PacienteRepositorySqlite pacientes = new PacienteRepositorySqlite(unitOfWork);
         await pacientes.AgregarPaciente(
@@ -49,7 +49,8 @@ public class TurnosServiceSqliteTests
                 "Odontologia General",
                 "55500012"));
 
-        return new TurnosService(turnos, tratamientos, pacientes, unitOfWork, null, odontologos);
+        TurnosService servicio = new TurnosService(turnos, tratamientos, pacientes, unitOfWork, null, odontologos);
+        return (servicio, tratamiento.Id);
     }
 
     [Fact]
@@ -59,7 +60,7 @@ public class TurnosServiceSqliteTests
         await using SqliteTestDatabase baseDeDatos = new();
         await baseDeDatos.InicializarAsync();
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
-        TurnosService servicio = await CrearServicioAsync(unitOfWork);
+        (TurnosService servicio, int tratamientoId) = await CrearServicioAsync(unitOfWork);
         TurnoRepositorySqlite turnos = new TurnoRepositorySqlite(unitOfWork);
 
         DateTime inicio = new DateTime(2026, 6, 1, 9, 0, 0);
@@ -68,7 +69,7 @@ public class TurnosServiceSqliteTests
             FechaHoraInicio = inicio,
             PacienteId = 1,
             OdontologoId = 1,
-            TratamientoId = 1
+            TratamientoId = tratamientoId
         };
 
         // Act
@@ -98,13 +99,13 @@ public class TurnosServiceSqliteTests
         Insumo insumo = new Insumo(0, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500);
         await insumos.AgregarInsumo(insumo);
 
-        await tratamientos.AgregarTratamiento(
-            new Tratamiento(
-                0,
-                "Extracción",
-                4000m,
-                new List<TratamientoInsumo> { new TratamientoInsumo(0, insumo.Id, 4) },
-                TimeSpan.FromMinutes(45)));
+        Tratamiento tratamiento = new Tratamiento(
+            0,
+            "Extracción",
+            4000m,
+            new List<TratamientoInsumo> { new TratamientoInsumo(0, insumo.Id, 4) },
+            TimeSpan.FromMinutes(45));
+        await tratamientos.AgregarTratamiento(tratamiento);
 
         await pacientes.AgregarPaciente(
             new Paciente(
@@ -139,7 +140,7 @@ public class TurnosServiceSqliteTests
             FechaHoraInicio = new DateTime(2026, 6, 1, 9, 0, 0),
             PacienteId = 1,
             OdontologoId = 1,
-            TratamientoId = 1
+            TratamientoId = tratamiento.Id
         };
 
         int id = await servicio.RegistrarTurnoAsync(dto);
@@ -170,7 +171,7 @@ public class TurnosServiceSqliteTests
         await using SqliteTestDatabase baseDeDatos = new();
         await baseDeDatos.InicializarAsync();
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
-        TurnosService servicio = await CrearServicioAsync(unitOfWork);
+        (TurnosService servicio, int tratamientoId) = await CrearServicioAsync(unitOfWork);
         TurnoRepositorySqlite turnos = new TurnoRepositorySqlite(unitOfWork);
 
         DateTime inicio = new DateTime(2026, 6, 1, 9, 0, 0);
@@ -179,7 +180,7 @@ public class TurnosServiceSqliteTests
             FechaHoraInicio = inicio,
             PacienteId = 1,
             OdontologoId = 1,
-            TratamientoId = 1
+            TratamientoId = tratamientoId
         };
 
         CrearTurnoRequestDto solapado = new CrearTurnoRequestDto
@@ -187,12 +188,12 @@ public class TurnosServiceSqliteTests
             FechaHoraInicio = inicio.AddMinutes(15),
             PacienteId = 2,
             OdontologoId = 1,
-            TratamientoId = 1
+            TratamientoId = tratamientoId
         };
 
         // Act
         await servicio.RegistrarTurnoAsync(primero);
-        await Assert.ThrowsAsync<TurnoSolapadoException>(() => servicio.RegistrarTurnoAsync(solapado));
+        await Assert.ThrowsAsync<ConflictoNegocioException>(() => servicio.RegistrarTurnoAsync(solapado));
 
         // Assert
         IEnumerable<Turno> todos = await turnos.ObtenerTodos();

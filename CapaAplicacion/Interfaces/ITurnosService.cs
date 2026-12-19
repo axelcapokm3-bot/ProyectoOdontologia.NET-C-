@@ -1,5 +1,6 @@
 namespace CapaAplicacion.Interfaces;
 
+using CapaDominio.Entidades;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
 using ProyectoOdontologia.CapaAplicacion.DtosOutput;
 using System.Collections.Generic;
@@ -19,7 +20,11 @@ public interface ITurnosService
 
     Task<int> RegistrarTurnoParaPacienteAsync(CrearTurnoRequestDto nuevoTurno, int usuarioId, CancellationToken cancellationToken = default);
 
+    Task<Paciente?> ObtenerPacientePorUsuarioIdAsync(int usuarioId, CancellationToken cancellationToken = default);
+
     Task<List<IntervaloTiempoDto>> ConsultarHuecosDisponiblesAsync(ConsultarHuecosRequestDto request, CancellationToken cancellationToken = default);
+
+    Task<List<HorarioDisponibleDto>> ObtenerHorariosDisponiblesAsync(int odontologoId, DateOnly fecha, int duracionMinutos = 30, CancellationToken cancellationToken = default);
 
     Task CancelarTurnoAsync(int id, CancellationToken cancellationToken = default);
 

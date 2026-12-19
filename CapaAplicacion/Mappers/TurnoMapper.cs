@@ -7,6 +7,17 @@ using global::ProyectoOdontologia.CapaAplicacion.DtosOutput;
 
 public static class TurnoMapper
 {
+    public static EstadoTurnoDto MapEstado(EstadoTurno estado)
+    {
+        return estado switch
+        {
+            EstadoTurno.Pendiente => EstadoTurnoDto.Pendiente,
+            EstadoTurno.Completado => EstadoTurnoDto.Completado,
+            EstadoTurno.Cancelado => EstadoTurnoDto.Cancelado,
+            _ => throw new ArgumentOutOfRangeException(nameof(estado), estado, "Estado de turno no válido.")
+        };
+    }
+
     public static TurnoDtoOutput Map(Turno turno)
     {
         if (turno == null)
@@ -19,7 +30,7 @@ public static class TurnoMapper
             turno.PacienteId,
             turno.OdontologoId,
             turno.TratamientoId,
-            turno.Estado);
+            MapEstado(turno.Estado));
     }
 
     public static List<TurnoDtoOutput> MapMany(IReadOnlyList<Turno> turnos)

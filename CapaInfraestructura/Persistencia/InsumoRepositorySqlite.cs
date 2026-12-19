@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using CapaAplicacion.Interfaces;
+using CapaAplicacion.Utilidades;
 using CapaDominio.Entidades;
 using Dapper;
 
@@ -75,14 +76,14 @@ WHERE Id = @Id;";
 SELECT Id, Nombre, Categoria, Stock, StockReservado, StockMinimo, PuntoPedido, StockSeguridad, StockMaximo
 FROM Insumos
 WHERE CAST(Id AS TEXT) = @Texto
-   OR Nombre LIKE @Patron
+   OR Nombre LIKE @Patron COLLATE NOCASE ESCAPE '\'
    OR CASE Categoria
           WHEN 1 THEN 'Descartable'
           WHEN 2 THEN 'Anestesia'
           WHEN 3 THEN 'Restauracion'
           WHEN 4 THEN 'Instrumental'
           ELSE ''
-      END LIKE @Patron
+      END LIKE @Patron COLLATE NOCASE ESCAPE '\'
 ORDER BY Nombre;";
 
         IEnumerable<InsumoRow> resultado = await _unitOfWork.Connection.QueryAsync<InsumoRow>(
@@ -91,7 +92,7 @@ ORDER BY Nombre;";
                 new
                 {
                     Texto = busqueda,
-                    Patron = "%" + busqueda + "%"
+                    Patron = LikeHelper.ConstruirPatronLike(busqueda)
                 },
                 _unitOfWork.Transaction));
 

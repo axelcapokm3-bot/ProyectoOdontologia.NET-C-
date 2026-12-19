@@ -59,7 +59,6 @@ CapaAplicacion/
   └─ Seguridad/             (AuthService, JwtProvider abstracción)
 
 CapaInfraestructura/
-  ├─ Implementacion.cs/     (repositorios legacy en memoria; Insumos solo para pruebas)
   ├─ Persistencia/          (SQLite: factory, UnitOfWork, repositorios Dapper, inicializador)
   └─ Servicios/             (PasswordHasherBCrypt, JwtProvider)
 

@@ -6,6 +6,7 @@ using global::ProyectoOdontologia.CapaAplicacion.DtosInput;
 using global::ProyectoOdontologia.CapaAplicacion.DtosOutput;
 using global::CapaDominio.Entidades;
 using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -152,7 +153,7 @@ public class PacienteService : IPacienteService
 
         if (paciente == null)
         {
-            throw new PacienteNoEncontradoException(id);
+            throw new RecursoNoEncontradoException(id);
         }
 
         return PacienteMapper.Map(paciente);
@@ -190,7 +191,7 @@ public class PacienteService : IPacienteService
 
             if (existente == null)
             {
-                throw new PacienteNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
             }
 
             await _repositorioPaciente.ActualizarPaciente(pacienteModificado);
@@ -220,14 +221,14 @@ public class PacienteService : IPacienteService
 
             if (existente == null)
             {
-                throw new PacienteNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
             }
 
             bool eliminado = await _repositorioPaciente.EliminarPaciente(id);
 
             if (!eliminado)
             {
-                throw new PacienteNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
             }
 
             if (transaccionPropia)
@@ -272,29 +273,36 @@ public class PacienteService : IPacienteService
 
             if (paciente is null)
             {
-                throw new PacienteNoEncontradoException(pacienteId);
+                throw new RecursoNoEncontradoException(pacienteId);
             }
 
             Usuario? usuario = await _repositorioUsuario.ObtenerPorIdAsync(usuarioId);
 
             if (usuario is null)
             {
-                throw new DomainException($"No se encontró el usuario con ID {usuarioId}.");
+                throw new AplicacionException($"No se encontró el usuario con ID {usuarioId}.");
             }
 
             if (usuario.Rol != RolUsuario.Paciente)
             {
-                throw new DomainException("El usuario debe tener el rol Paciente para vincularse a un paciente.");
+                throw new AplicacionException("El usuario debe tener el rol Paciente para vincularse a un paciente.");
             }
 
             Paciente? pacienteDelUsuario = await _repositorioPaciente.ObtenerPacientePorUsuarioIdAsync(usuarioId);
 
             if (pacienteDelUsuario is not null && pacienteDelUsuario.Id != pacienteId)
             {
-                throw new DomainException("El usuario ya está vinculado a otro paciente.");
+                throw new AplicacionException("El usuario ya está vinculado a otro paciente.");
             }
 
-            paciente.VincularUsuario(usuarioId);
+            try
+            {
+                paciente.VincularUsuario(usuarioId);
+            }
+            catch (DomainException ex)
+            {
+                throw TraductorExcepcionesDominio.Traducir(ex);
+            }
 
             await _repositorioPaciente.VincularUsuarioAsync(pacienteId, usuarioId);
 

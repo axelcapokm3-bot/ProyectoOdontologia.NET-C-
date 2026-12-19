@@ -6,6 +6,7 @@ using global::ProyectoOdontologia.CapaAplicacion.DtosInput;
 using global::ProyectoOdontologia.CapaAplicacion.DtosOutput;
 using global::CapaDominio.Entidades;
 using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -82,7 +83,7 @@ public class TratamientoService : ITratamientoService
 
         if (tratamiento == null)
         {
-            throw new TratamientoNoEncontradoException(id);
+            throw new RecursoNoEncontradoException(id);
         }
 
         return TratamientoMapper.Map(tratamiento);
@@ -109,7 +110,7 @@ public class TratamientoService : ITratamientoService
 
             if (existente == null)
             {
-                throw new TratamientoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
             }
 
             List<TratamientoInsumo> relaciones = await CrearRelacionesAsync(id, tratamientoEditado.TratamientoInsumo);
@@ -148,14 +149,14 @@ public class TratamientoService : ITratamientoService
 
             if (existente == null)
             {
-                throw new TratamientoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
             }
 
             bool eliminado = await _repositorioTratamiento.EliminarTratamiento(id);
 
             if (!eliminado)
             {
-                throw new TratamientoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
             }
 
             if (transaccionPropia)
@@ -176,7 +177,7 @@ public class TratamientoService : ITratamientoService
     {
         if (tratamientoId <= 0)
         {
-            throw new TratamientoNoEncontradoException(tratamientoId);
+            throw new RecursoNoEncontradoException(tratamientoId);
         }
 
         bool transaccionPropia = !_unitOfWork.TransaccionActiva;
@@ -192,7 +193,7 @@ public class TratamientoService : ITratamientoService
 
             if (tratamiento == null)
             {
-                throw new TratamientoNoEncontradoException(tratamientoId);
+                throw new RecursoNoEncontradoException(tratamientoId);
             }
 
             List<Insumo> insumosAfectados = new List<Insumo>();
@@ -204,17 +205,15 @@ public class TratamientoService : ITratamientoService
 
                 if (insumo == null)
                 {
-                    throw new InsumoNoEncontradoException(detalle.InsumoId);
+                    throw new RecursoNoEncontradoException(detalle.InsumoId);
                 }
 
                 int disponible = insumo.StockDisponible();
 
                 if (disponible < detalle.CantidadUsada)
                 {
-                    throw new StockInsuficienteException(
-                        detalle.InsumoId,
-                        detalle.CantidadUsada,
-                        disponible);
+                throw new ConflictoNegocioException(
+                    $"Stock insuficiente: insumo {detalle.InsumoId}, se requieren {detalle.CantidadUsada}, disponibles {disponible}");
                 }
 
                 insumosAfectados.Add(insumo);
@@ -223,7 +222,15 @@ public class TratamientoService : ITratamientoService
 
             for (int indice = 0; indice < insumosAfectados.Count; indice++)
             {
-                insumosAfectados[indice].DescontarStock(cantidades[indice]);
+                try
+                {
+                    insumosAfectados[indice].DescontarStock(cantidades[indice]);
+                }
+                catch (DomainException ex)
+                {
+                    throw TraductorExcepcionesDominio.Traducir(ex);
+                }
+
                 await _repositorioInsumos.ActualizarInsumo(insumosAfectados[indice]);
             }
 
@@ -301,7 +308,7 @@ public class TratamientoService : ITratamientoService
 
             if (insumo == null)
             {
-                throw new InsumoNoEncontradoException(item.InsumoId);
+                throw new RecursoNoEncontradoException(item.InsumoId);
             }
 
             relaciones.Add(new TratamientoInsumo(tratamientoId, item.InsumoId, item.CantidadUsada));

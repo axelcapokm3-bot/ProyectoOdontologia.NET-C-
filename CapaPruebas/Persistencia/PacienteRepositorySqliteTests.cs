@@ -214,4 +214,68 @@ public class PacienteRepositorySqliteTests
         Assert.Equal(19, excepcion.SqliteErrorCode);
         Assert.Contains("UNIQUE", excepcion.Message);
     }
+
+    [Fact]
+    public async Task BuscarPacientes_CriterioParcial_InsensibleAMayusculas_RetornaCoincidencias()
+    {
+        // Arrange
+        await using SqliteTestDatabase baseDeDatos = new SqliteTestDatabase();
+        await baseDeDatos.InicializarAsync();
+        await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
+        PacienteRepositorySqlite repositorio = new PacienteRepositorySqlite(unitOfWork);
+        UsuarioRepositorySqlite usuarios = new UsuarioRepositorySqlite(unitOfWork);
+
+        Usuario usuario = await CrearUsuarioAsync(usuarios, "ana", "ana@example.com");
+        Paciente paciente = CrearPaciente(0, "Ana", "Gómez", "ana-paciente@example.com", usuario.Id);
+        await repositorio.AgregarPaciente(paciente);
+
+        // Act
+        List<Paciente> resultados = await repositorio.BuscarPacientes("ana");
+
+        // Assert
+        Paciente unico = Assert.Single(resultados);
+        Assert.Equal(paciente.Id, unico.Id);
+    }
+
+    [Fact]
+    public async Task BuscarPacientes_CriterioConPorcentaje_BuscaCaracterLiteralmente()
+    {
+        // Arrange
+        await using SqliteTestDatabase baseDeDatos = new SqliteTestDatabase();
+        await baseDeDatos.InicializarAsync();
+        await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
+        PacienteRepositorySqlite repositorio = new PacienteRepositorySqlite(unitOfWork);
+        UsuarioRepositorySqlite usuarios = new UsuarioRepositorySqlite(unitOfWork);
+
+        Usuario usuarioUno = await CrearUsuarioAsync(usuarios, "ana", "ana@example.com");
+        Usuario usuarioDos = await CrearUsuarioAsync(usuarios, "luis", "luis@example.com");
+
+        Paciente conPorcentaje = new Paciente(
+            0,
+            "Ana",
+            "Gómez",
+            new DateTime(1990, 1, 1),
+            "555-01%",
+            "ana-porcentaje@example.com",
+            usuarioUno.Id);
+
+        Paciente sinPorcentaje = new Paciente(
+            0,
+            "Luis",
+            "Pérez",
+            new DateTime(1991, 2, 2),
+            "555-0100",
+            "luis@example.com",
+            usuarioDos.Id);
+
+        await repositorio.AgregarPaciente(conPorcentaje);
+        await repositorio.AgregarPaciente(sinPorcentaje);
+
+        // Act
+        List<Paciente> resultados = await repositorio.BuscarPacientes("555-01%");
+
+        // Assert
+        Paciente unico = Assert.Single(resultados);
+        Assert.Equal(conPorcentaje.Id, unico.Id);
+    }
 }

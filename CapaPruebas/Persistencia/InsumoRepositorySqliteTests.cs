@@ -275,17 +275,59 @@ VALUES (1, 'Anestesia Lidocaina', 2, 500, 0, 100, 50, 300);";
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         InsumoRepositorySqlite repositorio = new InsumoRepositorySqlite(unitOfWork);
 
-        await repositorio.AgregarInsumo(new Insumo(0, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500));
-        await repositorio.AgregarInsumo(new Insumo(0, "Algodon", CategoriaInsumo.Descartable, 300));
+        Insumo anestesia = new Insumo(0, "Lidocaina Test", CategoriaInsumo.Anestesia, 500);
+        Insumo descartable = new Insumo(0, "Material Test", CategoriaInsumo.Descartable, 300);
+        await repositorio.AgregarInsumo(anestesia);
+        await repositorio.AgregarInsumo(descartable);
 
         // Act
-        List<Insumo> porNombre = await repositorio.BuscarInsumos("lidocaina");
+        List<Insumo> porNombre = await repositorio.BuscarInsumos("lidocaina test");
         List<Insumo> porCategoria = await repositorio.BuscarInsumos("Descartable");
 
         // Assert
         Insumo unicoPorNombre = Assert.Single(porNombre);
-        Assert.Equal(1, unicoPorNombre.Id);
-        Insumo unicoPorCategoria = Assert.Single(porCategoria);
-        Assert.Equal(2, unicoPorCategoria.Id);
+        Assert.Equal(anestesia.Id, unicoPorNombre.Id);
+        Assert.Contains(porCategoria, insumo => insumo.Id == descartable.Id);
+        Assert.All(porCategoria, insumo => Assert.Equal(CategoriaInsumo.Descartable, insumo.Categoria));
+    }
+
+    [Fact]
+    public async Task BuscarInsumos_CriterioParcial_InsensibleAMayusculas_RetornaCoincidencias()
+    {
+        // Arrange
+        await using SqliteTestDatabase baseDeDatos = new();
+        await baseDeDatos.InicializarAsync();
+        await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
+        InsumoRepositorySqlite repositorio = new InsumoRepositorySqlite(unitOfWork);
+
+        Insumo insumo = new Insumo(0, "Lidocaina Test", CategoriaInsumo.Anestesia, 500);
+        await repositorio.AgregarInsumo(insumo);
+
+        // Act
+        List<Insumo> resultados = await repositorio.BuscarInsumos("LIDOCAINA TEST");
+
+        // Assert
+        Insumo unico = Assert.Single(resultados);
+        Assert.Equal(insumo.Id, unico.Id);
+    }
+
+    [Fact]
+    public async Task BuscarInsumos_CriterioConPorcentaje_BuscaCaracterLiteralmente()
+    {
+        // Arrange
+        await using SqliteTestDatabase baseDeDatos = new();
+        await baseDeDatos.InicializarAsync();
+        await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
+        InsumoRepositorySqlite repositorio = new InsumoRepositorySqlite(unitOfWork);
+
+        Insumo insumo = new Insumo(0, "Alcohol 70% Test", CategoriaInsumo.Anestesia, 500);
+        await repositorio.AgregarInsumo(insumo);
+
+        // Act
+        List<Insumo> resultados = await repositorio.BuscarInsumos("70% Test");
+
+        // Assert
+        Insumo unico = Assert.Single(resultados);
+        Assert.Equal(insumo.Id, unico.Id);
     }
 }

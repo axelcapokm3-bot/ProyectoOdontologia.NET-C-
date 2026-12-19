@@ -1,7 +1,7 @@
 namespace ProyectoOdontologia.Tests.Concurrencia;
 
 using CapaDominio.Entidades;
-using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using CapaInfraestructura.Persistencia;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
 using ProyectoOdontologia.CapaAplicacion.ServiciosAplicacion;
@@ -139,7 +139,7 @@ public class TurnosServiceConcurrenciaTests
         {
             await Task.WhenAll(tareas);
         }
-        catch (TurnoSolapadoException)
+        catch (ConflictoNegocioException)
         {
             lanzoTurnoSolapado = true;
         }

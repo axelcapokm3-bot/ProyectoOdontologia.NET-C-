@@ -1,7 +1,7 @@
 namespace ProyectoOdontologia.Tests.Servicios;
 
 using CapaDominio.Entidades;
-using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using CapaDominio.ObjetosDeValor;
 using Moq;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
@@ -131,7 +131,7 @@ public class TurnosServiceTests
         TurnoDtoInput dto = new TurnoDtoInput(baseInicio, baseInicio.AddHours(1), 1, 1, 1);
 
         // Act & Assert
-        await Assert.ThrowsAsync<TurnoSolapadoException>(() => _servicio.RegistrarTurnoAsync(dto));
+        await Assert.ThrowsAsync<ConflictoNegocioException>(() => _servicio.RegistrarTurnoAsync(dto));
         _mockRepositorio.Verify(r => r.AgregarTurno(It.IsAny<Turno>()), Times.Never);
     }
 
@@ -168,7 +168,7 @@ public class TurnosServiceTests
         TurnoDtoInput dtoValido = new TurnoDtoInput(baseInicio.AddDays(1), baseInicio.AddDays(1).AddHours(1), 1, 1, 1);
 
         // Act
-        await Assert.ThrowsAsync<TurnoSolapadoException>(() => _servicio.RegistrarTurnoAsync(dtoEnConflicto));
+        await Assert.ThrowsAsync<ConflictoNegocioException>(() => _servicio.RegistrarTurnoAsync(dtoEnConflicto));
         await _servicio.RegistrarTurnoAsync(dtoValido);
 
         // Assert
@@ -194,7 +194,7 @@ public class TurnosServiceTests
         Assert.Equal(turno.FechaHoraFin, resultado.FechaHoraFin);
         Assert.Equal(turno.PacienteId, resultado.PacienteId);
         Assert.Equal(turno.OdontologoId, resultado.OdontologoId);
-        Assert.Equal(turno.Estado, resultado.Estado);
+        Assert.Equal((EstadoTurnoDto)turno.Estado, resultado.Estado);
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public class TurnosServiceTests
             .ReturnsAsync((Turno?)null);
 
         // Act & Assert
-        await Assert.ThrowsAsync<TurnoNoEncontradoException>(() => _servicio.ObtenerTurnoPorIdAsync(99));
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(() => _servicio.ObtenerTurnoPorIdAsync(99));
     }
 
     [Fact]
@@ -257,7 +257,7 @@ public class TurnosServiceTests
             .ReturnsAsync((Turno?)null);
 
         // Act & Assert
-        await Assert.ThrowsAsync<TurnoNoEncontradoException>(() => _servicio.ActualizarTurnoAsync(99, CrearTurnoDto()));
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(() => _servicio.ActualizarTurnoAsync(99, CrearTurnoDto()));
         _mockRepositorio.Verify(r => r.ActualizarTurno(It.IsAny<Turno>()), Times.Never);
     }
 
@@ -287,7 +287,7 @@ public class TurnosServiceTests
             1);
 
         // Act & Assert
-        await Assert.ThrowsAnyAsync<DomainException>(() => _servicio.ActualizarTurnoAsync(1, dto));
+        await Assert.ThrowsAnyAsync<AplicacionException>(() => _servicio.ActualizarTurnoAsync(1, dto));
         _mockRepositorio.Verify(r => r.ActualizarTurno(It.IsAny<Turno>()), Times.Never);
         _mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -318,13 +318,13 @@ public class TurnosServiceTests
             1);
 
         // Act & Assert
-        await Assert.ThrowsAnyAsync<DomainException>(() => _servicio.ActualizarTurnoAsync(1, dto));
+        await Assert.ThrowsAnyAsync<AplicacionException>(() => _servicio.ActualizarTurnoAsync(1, dto));
         _mockRepositorio.Verify(r => r.ActualizarTurno(It.IsAny<Turno>()), Times.Never);
         _mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task ActualizarTurnoAsync_SolapaConOtroTurno_LanzaTurnoSolapadoExceptionYNoActualiza()
+    public async Task ActualizarTurnoAsync_SolapaConOtroTurno_LanzaConflictoNegocioExceptionYNoActualiza()
     {
         // Arrange
         DateTime fecha = DateTime.Now.AddDays(3).Date;
@@ -358,7 +358,7 @@ public class TurnosServiceTests
             1);
 
         // Act & Assert
-        await Assert.ThrowsAsync<TurnoSolapadoException>(() => _servicio.ActualizarTurnoAsync(1, dto));
+        await Assert.ThrowsAsync<ConflictoNegocioException>(() => _servicio.ActualizarTurnoAsync(1, dto));
         _mockRepositorio.Verify(r => r.ActualizarTurno(It.IsAny<Turno>()), Times.Never);
         _mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -420,7 +420,7 @@ public class TurnosServiceTests
     }
 
     [Fact]
-    public async Task EliminarTurnoAsync_IdInexistente_LanzaTurnoNoEncontradoExceptionYNoElmina()
+    public async Task EliminarTurnoAsync_IdInexistente_LanzaRecursoNoEncontradoExceptionYNoElmina()
     {
         // Arrange
         _mockRepositorio
@@ -428,7 +428,7 @@ public class TurnosServiceTests
             .ReturnsAsync((Turno?)null);
 
         // Act & Assert
-        await Assert.ThrowsAsync<TurnoNoEncontradoException>(() => _servicio.EliminarTurnoAsync(99));
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(() => _servicio.EliminarTurnoAsync(99));
         _mockRepositorio.Verify(r => r.EliminarTurno(It.IsAny<int>()), Times.Never);
         _mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -573,7 +573,7 @@ public class TurnosServiceTests
         };
 
         // Act & Assert
-        await Assert.ThrowsAsync<TratamientoNoEncontradoException>(() => _servicio.RegistrarTurnoAsync(dto));
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(() => _servicio.RegistrarTurnoAsync(dto));
         _mockRepositorio.Verify(r => r.AgregarTurnoAsync(It.IsAny<Turno>(), It.IsAny<CancellationToken>()), Times.Never);
         _mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -601,7 +601,7 @@ public class TurnosServiceTests
         };
 
         // Act & Assert
-        await Assert.ThrowsAsync<PacienteNoEncontradoException>(() => _servicio.RegistrarTurnoAsync(dto));
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(() => _servicio.RegistrarTurnoAsync(dto));
         _mockRepositorio.Verify(r => r.AgregarTurnoAsync(It.IsAny<Turno>(), It.IsAny<CancellationToken>()), Times.Never);
         _mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -629,7 +629,7 @@ public class TurnosServiceTests
         };
 
         // Act & Assert
-        await Assert.ThrowsAsync<OdontologoNoEncontradoException>(() => _servicio.RegistrarTurnoAsync(dto));
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(() => _servicio.RegistrarTurnoAsync(dto));
         _mockRepositorio.Verify(r => r.AgregarTurnoAsync(It.IsAny<Turno>(), It.IsAny<CancellationToken>()), Times.Never);
         _mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
         _mockUnitOfWork.Verify(u => u.RollbackAsync(It.IsAny<CancellationToken>()), Times.Once);
@@ -659,7 +659,7 @@ public class TurnosServiceTests
         };
 
         // Act & Assert
-        await Assert.ThrowsAsync<TurnoSolapadoException>(() => _servicio.RegistrarTurnoAsync(dto));
+        await Assert.ThrowsAsync<ConflictoNegocioException>(() => _servicio.RegistrarTurnoAsync(dto));
         _mockRepositorio.Verify(r => r.AgregarTurnoAsync(It.IsAny<Turno>(), It.IsAny<CancellationToken>()), Times.Never);
         _mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
         _mockUnitOfWork.Verify(u => u.RollbackAsync(It.IsAny<CancellationToken>()), Times.Once);
@@ -684,10 +684,12 @@ public class TurnosServiceTests
         // Act
         List<IntervaloTiempoDto> huecos = await _servicio.ConsultarHuecosDisponiblesAsync(request);
 
-        // Assert
-        IntervaloTiempoDto unico = Assert.Single(huecos);
-        Assert.Equal(fecha.AddHours(8), unico.Inicio);
-        Assert.Equal(fecha.AddHours(18), unico.Fin);
+        // Assert: la grilla ahora comprende dos bloques (mañana 08:00-12:00 y tarde 16:00-20:00).
+        Assert.Equal(2, huecos.Count);
+        Assert.Equal(fecha.AddHours(8), huecos[0].Inicio);
+        Assert.Equal(fecha.AddHours(12), huecos[0].Fin);
+        Assert.Equal(fecha.AddHours(16), huecos[1].Inicio);
+        Assert.Equal(fecha.AddHours(20), huecos[1].Fin);
     }
 
     [Fact]
@@ -717,7 +719,7 @@ public class TurnosServiceTests
             .ReturnsAsync((Turno?)null);
 
         // Act & Assert
-        await Assert.ThrowsAsync<TurnoNoEncontradoException>(() => _servicio.CancelarTurnoAsync(123));
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(() => _servicio.CancelarTurnoAsync(123));
         _mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 

@@ -2,6 +2,7 @@ namespace CapaInfraestructura.Persistencia;
 
 using System.Globalization;
 using CapaAplicacion.Interfaces;
+using CapaAplicacion.Utilidades;
 using CapaDominio.Entidades;
 using Dapper;
 
@@ -91,7 +92,7 @@ ORDER BY TratamientoId, InsumoId;";
 SELECT Id, Descripcion, Costo, DuracionEstimadaTicks AS DuracionEstimada
 FROM Tratamientos
 WHERE CAST(Id AS TEXT) = @Texto
-   OR Descripcion LIKE @Patron
+   OR Descripcion LIKE @Patron COLLATE NOCASE ESCAPE '\'
 ORDER BY Id;";
 
         const string sqlInsumos = @"
@@ -103,7 +104,7 @@ ORDER BY TratamientoId, InsumoId;";
         IEnumerable<Tratamiento> resultadoTratamientos = await _unitOfWork.Connection.QueryAsync<Tratamiento>(
             new CommandDefinition(
                 sql,
-                new { Texto = busqueda, Patron = "%" + busqueda + "%" },
+                new { Texto = busqueda, Patron = LikeHelper.ConstruirPatronLike(busqueda) },
                 _unitOfWork.Transaction));
 
         List<Tratamiento> tratamientos = new List<Tratamiento>();

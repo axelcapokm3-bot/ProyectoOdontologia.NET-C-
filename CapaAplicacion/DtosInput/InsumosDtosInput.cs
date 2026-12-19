@@ -1,7 +1,6 @@
 namespace ProyectoOdontologia.CapaAplicacion.DtosInput;
 
 using System.ComponentModel.DataAnnotations;
-using CapaDominio.Entidades;
 
 public record InsumoDtosInput
 {
@@ -9,7 +8,7 @@ public record InsumoDtosInput
     {
     }
 
-    public InsumoDtosInput(int id, string nombre, CategoriaInsumo categoria, int stock)
+    public InsumoDtosInput(int id, string nombre, CategoriaInsumoDto categoria, int stock)
     {
         Id = id;
         Nombre = nombre;
@@ -25,8 +24,8 @@ public record InsumoDtosInput
     public string Nombre { get; init; } = string.Empty;
 
     [Required(ErrorMessage = "La categoría del insumo es obligatoria.")]
-    [EnumDataType(typeof(CategoriaInsumo), ErrorMessage = "La categoría especificada no es válida.")]
-    public CategoriaInsumo Categoria { get; init; } = default;
+    [EnumDataType(typeof(CategoriaInsumoDto), ErrorMessage = "La categoría especificada no es válida.")]
+    public CategoriaInsumoDto Categoria { get; init; } = default;
 
     [Required(ErrorMessage = "El stock es obligatorio.")]
     [Range(0, int.MaxValue, ErrorMessage = "El stock no puede ser un valor negativo.")]

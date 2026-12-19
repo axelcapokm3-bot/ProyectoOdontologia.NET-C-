@@ -2,6 +2,7 @@ using CapaAplicacion.Interfaces;
 using CapaAplicacion.Seguridad.Interfaces;
 using CapaDominio.Entidades;
 using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
 using ProyectoOdontologia.CapaAplicacion.DtosOutput;
 
@@ -51,20 +52,28 @@ public class AuthService : IAuthService
     public async Task<AuthResponseDto> RegistrarPacienteAsync(RegistroPacienteRequestDto request)
     {
         if (await _repositorioUsuario.ObtenerPorNombreUsuarioAsync(request.NombreUsuario) is not null)
-            throw new DomainException("Ya existe un usuario con ese nombre de usuario.");
+            throw new AplicacionException("Ya existe un usuario con ese nombre de usuario.");
 
         if (await _repositorioUsuario.ObtenerPorEmailAsync(request.Email) is not null)
-            throw new DomainException("Ya existe un usuario con ese correo electrónico.");
+            throw new AplicacionException("Ya existe un usuario con ese correo electrónico.");
 
         await _unitOfWork.IniciarTransaccionAsync();
 
         try
         {
-            Usuario usuario = Usuario.CrearParaRegistroPublico(
-                0,
-                request.NombreUsuario,
-                request.Email,
-                _passwordHasher.Hash(request.Password));
+            Usuario usuario;
+            try
+            {
+                usuario = Usuario.CrearParaRegistroPublico(
+                    0,
+                    request.NombreUsuario,
+                    request.Email,
+                    _passwordHasher.Hash(request.Password));
+            }
+            catch (DomainException ex)
+            {
+                throw TraductorExcepcionesDominio.Traducir(ex);
+            }
 
             await _repositorioUsuario.AgregarAsync(usuario);
 

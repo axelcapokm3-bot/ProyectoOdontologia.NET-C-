@@ -2,7 +2,7 @@ namespace CapaWebApi.Middlewares;
 
 using System;
 using System.Threading.Tasks;
-using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
@@ -27,62 +27,32 @@ public sealed class ExceptionHandlingMiddleware
         {
             await _next(context);
         }
-        catch (DomainException ex)
+        catch (RecursoNoEncontradoException ex)
         {
-            _logger.LogWarning(ex, "Excepción de dominio capturada.");
-
-            int statusCode;
-            string title;
-
-            switch (ex)
-            {
-                case TurnoSolapadoException:
-                    statusCode = StatusCodes.Status409Conflict;
-                    title = "Conflicto de agenda";
-                    break;
-
-                case PacienteNoEncontradoException:
-                    statusCode = StatusCodes.Status404NotFound;
-                    title = "Paciente no encontrado";
-                    break;
-
-                case OdontologoNoEncontradoException:
-                    statusCode = StatusCodes.Status404NotFound;
-                    title = "Odontólogo no encontrado";
-                    break;
-
-                case TratamientoNoEncontradoException:
-                    statusCode = StatusCodes.Status404NotFound;
-                    title = "Tratamiento no encontrado";
-                    break;
-
-                case TurnoNoEncontradoException:
-                    statusCode = StatusCodes.Status404NotFound;
-                    title = "Turno no encontrado";
-                    break;
-
-                case InsumoNoEncontradoException:
-                    statusCode = StatusCodes.Status404NotFound;
-                    title = "Insumo no encontrado";
-                    break;
-
-                case StockInsuficienteException:
-                    statusCode = StatusCodes.Status409Conflict;
-                    title = "Stock insuficiente";
-                    break;
-
-                case TurnoNoModificableException:
-                    statusCode = StatusCodes.Status409Conflict;
-                    title = "Turno no modificable";
-                    break;
-
-                default:
-                    statusCode = StatusCodes.Status400BadRequest;
-                    title = "Regla de negocio incumplida";
-                    break;
-            }
-
-            await EscribirProblemDetailsAsync(context, statusCode, title, ex.Message);
+            _logger.LogWarning(ex, "Recurso no encontrado.");
+            await EscribirProblemDetailsAsync(
+                context,
+                StatusCodes.Status404NotFound,
+                "Recurso no encontrado",
+                ex.Message);
+        }
+        catch (ConflictoNegocioException ex)
+        {
+            _logger.LogWarning(ex, "Conflicto de negocio.");
+            await EscribirProblemDetailsAsync(
+                context,
+                StatusCodes.Status409Conflict,
+                "Conflicto de negocio",
+                ex.Message);
+        }
+        catch (AplicacionException ex)
+        {
+            _logger.LogWarning(ex, "Regla de negocio incumplida.");
+            await EscribirProblemDetailsAsync(
+                context,
+                StatusCodes.Status400BadRequest,
+                "Petición inválida",
+                ex.Message);
         }
         catch (UnauthorizedAccessException ex)
         {

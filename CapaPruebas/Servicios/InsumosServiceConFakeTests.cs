@@ -1,7 +1,7 @@
 namespace ProyectoOdontologia.Tests.Servicios;
 
 using CapaDominio.Entidades;
-using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
 using ProyectoOdontologia.CapaAplicacion.DtosOutput;
 using ProyectoOdontologia.CapaAplicacion.ServiciosAplicacion;
@@ -29,8 +29,8 @@ public class InsumosServiceConFakeTests
     public async Task RegistrarYObtenerTodosAsync_FlujoCompleto_RetornaLosInsumosRegistrados()
     {
         // Arrange
-        InsumoDtosInput insumoA = new InsumoDtosInput(1, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500);
-        InsumoDtosInput insumoB = new InsumoDtosInput(2, "Algodon", CategoriaInsumo.Descartable, 300);
+        InsumoDtosInput insumoA = new InsumoDtosInput(1, "Anestesia Lidocaina", CategoriaInsumoDto.Anestesia, 500);
+        InsumoDtosInput insumoB = new InsumoDtosInput(2, "Algodon", CategoriaInsumoDto.Descartable, 300);
 
         // Act
         await _servicio.RegistrarInsumoAsync(insumoA);
@@ -45,9 +45,9 @@ public class InsumosServiceConFakeTests
     public async Task ActualizarInsumoAsync_InsumoRegistradoPreviamente_ReflejaLosNuevosValores()
     {
         // Arrange
-        InsumoDtosInput insumo = new InsumoDtosInput(1, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500);
+        InsumoDtosInput insumo = new InsumoDtosInput(1, "Anestesia Lidocaina", CategoriaInsumoDto.Anestesia, 500);
         await _servicio.RegistrarInsumoAsync(insumo);
-        InsumoDtosInput insumoEditado = new InsumoDtosInput(1, "Anestesia Modificada", CategoriaInsumo.Anestesia, 800);
+        InsumoDtosInput insumoEditado = new InsumoDtosInput(1, "Anestesia Modificada", CategoriaInsumoDto.Anestesia, 800);
 
         // Act
         await _servicio.ActualizarInsumoAsync(1, insumoEditado);
@@ -72,7 +72,7 @@ public class InsumosServiceConFakeTests
         InsumoDtosInput insumoEditado = new InsumoDtosInput(
             1,
             "Anestesia Lidocaina",
-            CategoriaInsumo.Anestesia,
+            CategoriaInsumoDto.Anestesia,
             450);
 
         // Act
@@ -89,7 +89,7 @@ public class InsumosServiceConFakeTests
     public async Task EliminarInsumoAsync_FlujoCompleto_EliminaElRegistro()
     {
         // Arrange
-        InsumoDtosInput insumo = new InsumoDtosInput(1, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500);
+        InsumoDtosInput insumo = new InsumoDtosInput(1, "Anestesia Lidocaina", CategoriaInsumoDto.Anestesia, 500);
         await _servicio.RegistrarInsumoAsync(insumo);
 
         // Act
@@ -97,7 +97,7 @@ public class InsumosServiceConFakeTests
 
         // Assert
         Assert.True(eliminado);
-        await Assert.ThrowsAsync<InsumoNoEncontradoException>(
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(
             () => _servicio.EliminarInsumoAsync(1));
     }
 
@@ -105,8 +105,8 @@ public class InsumosServiceConFakeTests
     public async Task BuscarInsumosAsync_FakePoblado_RetornaCoincidenciasPorTexto()
     {
         // Arrange
-        await _servicio.RegistrarInsumoAsync(new InsumoDtosInput(1, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500));
-        await _servicio.RegistrarInsumoAsync(new InsumoDtosInput(2, "Algodon", CategoriaInsumo.Descartable, 300));
+        await _servicio.RegistrarInsumoAsync(new InsumoDtosInput(1, "Anestesia Lidocaina", CategoriaInsumoDto.Anestesia, 500));
+        await _servicio.RegistrarInsumoAsync(new InsumoDtosInput(2, "Algodon", CategoriaInsumoDto.Descartable, 300));
 
         // Act
         List<InsumoDtosOutput> resultado = await _servicio.BuscarInsumosAsync("anestesia");

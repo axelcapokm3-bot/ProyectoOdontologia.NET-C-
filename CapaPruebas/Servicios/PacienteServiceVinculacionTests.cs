@@ -1,7 +1,7 @@
 namespace ProyectoOdontologia.Tests.Servicios;
 
 using CapaDominio.Entidades;
-using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using Moq;
 using ProyectoOdontologia.CapaAplicacion.ServiciosAplicacion;
 using global::CapaAplicacion.Interfaces;
@@ -79,7 +79,7 @@ public class PacienteServiceVinculacionTests
             .ReturnsAsync((Paciente?)null);
 
         // Act & Assert
-        await Assert.ThrowsAsync<PacienteNoEncontradoException>(
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(
             () => _servicio.VincularUsuarioAsync(99, 7));
 
         _mockPacientes.Verify(r => r.VincularUsuarioAsync(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
@@ -99,7 +99,7 @@ public class PacienteServiceVinculacionTests
             .ReturnsAsync((Usuario?)null);
 
         // Act & Assert
-        await Assert.ThrowsAsync<DomainException>(
+        await Assert.ThrowsAsync<AplicacionException>(
             () => _servicio.VincularUsuarioAsync(1, 7));
 
         _mockPacientes.Verify(r => r.VincularUsuarioAsync(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
@@ -118,7 +118,7 @@ public class PacienteServiceVinculacionTests
             .ReturnsAsync(CrearUsuario(rol: RolUsuario.Odontologo));
 
         // Act & Assert
-        await Assert.ThrowsAsync<DomainException>(
+        await Assert.ThrowsAsync<AplicacionException>(
             () => _servicio.VincularUsuarioAsync(1, 7));
 
         _mockPacientes.Verify(r => r.VincularUsuarioAsync(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
@@ -139,7 +139,7 @@ public class PacienteServiceVinculacionTests
             .ReturnsAsync(CrearPaciente(id: 2, usuarioId: 7));
 
         // Act & Assert
-        await Assert.ThrowsAsync<DomainException>(
+        await Assert.ThrowsAsync<AplicacionException>(
             () => _servicio.VincularUsuarioAsync(1, 7));
 
         _mockPacientes.Verify(r => r.VincularUsuarioAsync(It.IsAny<int>(), It.IsAny<int>()), Times.Never);
@@ -162,7 +162,7 @@ public class PacienteServiceVinculacionTests
             .ReturnsAsync((Paciente?)null);
 
         // Act & Assert
-        await Assert.ThrowsAsync<DomainException>(
+        await Assert.ThrowsAsync<AplicacionException>(
             () => _servicio.VincularUsuarioAsync(1, 7));
 
         Assert.Equal(5, paciente.UsuarioId);

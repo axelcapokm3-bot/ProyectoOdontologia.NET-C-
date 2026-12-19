@@ -192,6 +192,8 @@ CREATE INDEX IF NOT EXISTS IX_RefreshTokens_UsuarioId
 
             await AsegurarIndicesUnicosAsync(connection, transaction, cancellationToken);
 
+            await CatalogoInicialSqlite.SembrarAsync(connection, transaction, cancellationToken);
+
             await SembrarAdminAsync(connection, transaction, passwordAdmin, cancellationToken);
 
             transaction.Commit();

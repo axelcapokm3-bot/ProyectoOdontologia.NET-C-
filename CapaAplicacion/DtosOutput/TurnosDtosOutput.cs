@@ -1,7 +1,5 @@
 namespace ProyectoOdontologia.CapaAplicacion.DtosOutput;
 
-using CapaDominio.Entidades;
-
 public record TurnoDtoOutput(
     int Id,
     DateTime FechaHoraInicio,
@@ -9,5 +7,5 @@ public record TurnoDtoOutput(
     int PacienteId,
     int OdontologoId,
     int TratamientoId,
-    EstadoTurno Estado
+    EstadoTurnoDto Estado
 );

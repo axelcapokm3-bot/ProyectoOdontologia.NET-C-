@@ -3,10 +3,23 @@ namespace CapaAplicacion.Mappers;
 using System;
 using System.Collections.Generic;
 using global::CapaDominio.Entidades;
+using global::ProyectoOdontologia.CapaAplicacion.DtosInput;
 using global::ProyectoOdontologia.CapaAplicacion.DtosOutput;
 
 public static class InsumoMapper
 {
+    public static CategoriaInsumo ConvertirCategoria(CategoriaInsumoDto categoria)
+    {
+        return categoria switch
+        {
+            CategoriaInsumoDto.Descartable => CategoriaInsumo.Descartable,
+            CategoriaInsumoDto.Anestesia => CategoriaInsumo.Anestesia,
+            CategoriaInsumoDto.Restauracion => CategoriaInsumo.Restauracion,
+            CategoriaInsumoDto.Instrumental => CategoriaInsumo.Instrumental,
+            _ => throw new ArgumentException($"La categoría de insumo '{categoria}' no es válida.", nameof(categoria))
+        };
+    }
+
     public static InsumoDtosOutput Map(Insumo insumo)
     {
         if (insumo == null)

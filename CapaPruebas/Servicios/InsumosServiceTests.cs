@@ -1,7 +1,7 @@
 namespace ProyectoOdontologia.Tests.Servicios;
 
 using CapaDominio.Entidades;
-using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using Moq;
 using ProyectoOdontologia.CapaAplicacion.ServiciosAplicacion;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
@@ -33,7 +33,7 @@ public class InsumosServiceTests
     public async Task RegistrarInsumoAsync_InsumoValido_InvocaAgregarInsumo()
     {
         // Arrange
-        InsumoDtosInput insumoDto = new InsumoDtosInput(1, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500);
+        InsumoDtosInput insumoDto = new InsumoDtosInput(1, "Anestesia Lidocaina", CategoriaInsumoDto.Anestesia, 500);
 
         // Act
         await _servicio.RegistrarInsumoAsync(insumoDto);
@@ -50,7 +50,7 @@ public class InsumosServiceTests
     public async Task RegistrarInsumoAsync_NombreConCaracteresInvalidos_LanzaArgumentException()
     {
         // Arrange
-        InsumoDtosInput insumoDto = new InsumoDtosInput(1, "Anestesia @#$", CategoriaInsumo.Anestesia, 500);
+        InsumoDtosInput insumoDto = new InsumoDtosInput(1, "Anestesia @#$", CategoriaInsumoDto.Anestesia, 500);
 
         // Act & Assert
         await Assert.ThrowsAsync<ArgumentException>(() => _servicio.RegistrarInsumoAsync(insumoDto));
@@ -61,7 +61,7 @@ public class InsumosServiceTests
     public async Task RegistrarInsumoAsync_NombreConNumerosYMedidas_SeRegistra()
     {
         // Arrange
-        InsumoDtosInput insumoDto = new InsumoDtosInput(1, "Jeringa 5ml", CategoriaInsumo.Anestesia, 500);
+        InsumoDtosInput insumoDto = new InsumoDtosInput(1, "Jeringa 5ml", CategoriaInsumoDto.Anestesia, 500);
 
         // Act
         await _servicio.RegistrarInsumoAsync(insumoDto);
@@ -100,7 +100,7 @@ public class InsumosServiceTests
             .ReturnsAsync((Insumo?)null);
 
         // Act & Assert
-        await Assert.ThrowsAsync<InsumoNoEncontradoException>(
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(
             () => _servicio.ObtenerInsumoPorIdAsync(99));
     }
 
@@ -132,7 +132,7 @@ public class InsumosServiceTests
             .ReturnsAsync((Insumo?)null);
 
         // Act & Assert
-        await Assert.ThrowsAsync<InsumoNoEncontradoException>(
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(
             () => _servicio.EliminarInsumoAsync(99));
         _mockRepositorio.Verify(r => r.EliminarInsumo(It.IsAny<int>()), Times.Never);
         _mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
@@ -163,7 +163,7 @@ public class InsumosServiceTests
     public void ValidadorNombre_NombreNulo_RetornaFalse()
     {
         // Arrange
-        InsumoDtosInput insumoDto = new InsumoDtosInput(1, "", CategoriaInsumo.Anestesia, 500);
+        InsumoDtosInput insumoDto = new InsumoDtosInput(1, "", CategoriaInsumoDto.Anestesia, 500);
 
         // Act
         bool resultado = _servicio.ValidadorNombre(insumoDto);
@@ -176,7 +176,7 @@ public class InsumosServiceTests
     public void ValidadorNombre_NombreSoloLetras_RetornaTrue()
     {
         // Arrange
-        InsumoDtosInput insumoDto = new InsumoDtosInput(1, "Anestesia Lidocaina", CategoriaInsumo.Anestesia, 500);
+        InsumoDtosInput insumoDto = new InsumoDtosInput(1, "Anestesia Lidocaina", CategoriaInsumoDto.Anestesia, 500);
 
         // Act
         bool resultado = _servicio.ValidadorNombre(insumoDto);

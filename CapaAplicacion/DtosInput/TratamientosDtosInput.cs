@@ -1,7 +1,6 @@
 namespace ProyectoOdontologia.CapaAplicacion.DtosInput;
 
 using System.ComponentModel.DataAnnotations;
-using CapaDominio.Entidades;
 
 public record TratamientoDtoInput
 {

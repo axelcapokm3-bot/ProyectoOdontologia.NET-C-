@@ -32,7 +32,7 @@ public class AuthControllerRegistroPacienteTests
         {
             NombreUsuario = "paciente1",
             Email = "paciente@email.com",
-            Password = "Password123",
+            Password = "Pass1",
             Nombre = "Juan",
             Apellido = "Perez",
             FechaNacimiento = new System.DateTime(1990, 5, 15),

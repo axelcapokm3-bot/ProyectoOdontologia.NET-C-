@@ -143,7 +143,11 @@ const state = {
   tiList: [],
   turnosPaciente: [],
   odontologosParaTurno: [],
-  tratamientosParaTurno: []
+  tratamientosParaTurno: [],
+  turnoSlotSeleccionado: null,
+  turnosDisponiblesSolicitudId: 0,
+  eventosModalTurnoConfigurados: false,
+  eventosPacienteConfigurados: false
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -186,6 +190,7 @@ const rolesConPanel = new Set(["Admin", "Odontologo", "Recepcionista", "Paciente
 const tieneAccesoPanel = rolesConPanel.has(rol);
 const esRecepcionista = rol === "Recepcionista";
 const esPaciente = rol === "Paciente";
+const puedeElegirDuracionTurno = rol === "Admin" || rol === "Odontologo";
 const puede = {
   odontologos: !esRecepcionista && !esPaciente,
   insumos: !esRecepcionista && !esPaciente,
@@ -272,15 +277,12 @@ const CATEGORIA_ID_POR_PUNTO = { 400: "1", 100: "2", 40: "3", 20: "4" };
 function stockDisponible(item) { return (item.stock || 0) - (item.stockReservado || 0); }
 function categoriaDeInsumo(item) { return CATEGORIA_POR_PUNTO[item.puntoPedido] || "General"; }
 
-// NivelCriticidad del backend: Critico si disponible <= StockSeguridad;
-// Medio si disponible < PuntoPedido; si no Bajo.
 function estadoInsumo(item) {
   const disponible = stockDisponible(item);
-  const punto = item.puntoPedido || 0;
-  const seguridad = Math.round(punto / 2);
-  if (disponible <= seguridad) return { text: "Crítico", type: "critico" };
-  if (disponible < punto) return { text: "Medio", type: "alerta" };
-  return { text: "OK", type: "ok" };
+  const umbral = Number(item.stockMinimo ?? item.puntoPedido ?? 0);
+  if (disponible <= 0) return { text: "Sin stock", type: "critico" };
+  if (umbral > 0 && disponible <= umbral) return { text: "Stock bajo", type: "alerta" };
+  return { text: "Disponible", type: "ok" };
 }
 
 function badgeHtml(text, type) { return `<span class="badge badge-${type}">${esc(text)}</span>`; }
@@ -302,7 +304,16 @@ function actionCell(entity, item) {
     ? `${completo}
        <button class="icon-button text-danger" title="Cancelar" aria-label="Cancelar turno" data-action="cancel" data-entity="${entity}" data-id="${id}" ${pendiente ? "" : "disabled"}><span class="material-symbols-outlined" aria-hidden="true">cancel</span></button>`
     : "";
+  const accionesStock = entity === "insumos"
+    ? `<div class="stock-quick" role="group" aria-label="Ajustar stock de ${esc(item.nombre)}">
+         <button class="stock-step" type="button" data-stock-delta="-5" data-insumo-id="${id}" title="Restar 5 unidades" aria-label="Restar 5 unidades a ${esc(item.nombre)}">-5</button>
+         <button class="stock-step" type="button" data-stock-delta="-1" data-insumo-id="${id}" title="Restar 1 unidad" aria-label="Restar 1 unidad a ${esc(item.nombre)}">-1</button>
+         <button class="stock-step" type="button" data-stock-delta="1" data-insumo-id="${id}" title="Sumar 1 unidad" aria-label="Sumar 1 unidad a ${esc(item.nombre)}">+1</button>
+         <button class="stock-step" type="button" data-stock-delta="5" data-insumo-id="${id}" title="Sumar 5 unidades" aria-label="Sumar 5 unidades a ${esc(item.nombre)}">+5</button>
+       </div>`
+    : "";
   return `<td class="text-right"><div class="action-buttons">
+    ${accionesStock}
     ${accionesTurno}
     <button class="icon-button" title="${tituloEditar}" aria-label="${tituloEditar}" data-action="edit" data-entity="${entity}" data-id="${id}" ${puedeEditar ? "" : "disabled"}><span class="material-symbols-outlined" aria-hidden="true">edit</span></button>
     <button class="icon-button text-danger" title="Eliminar" aria-label="Eliminar" data-action="delete" data-entity="${entity}" data-id="${id}"><span class="material-symbols-outlined" aria-hidden="true">delete</span></button>
@@ -535,6 +546,88 @@ function limpiarFiltros(entity) {
   renderTable(entity);
 }
 
+function normalizarBusqueda(value) {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function filtrarTratamientos(rawTerm) {
+  const term = normalizarBusqueda(rawTerm);
+  if (!term) {
+    state.search.tratamientos = null;
+  } else {
+    state.search.tratamientos = (state.data.tratamientos || []).filter((tratamiento) =>
+      normalizarBusqueda(tratamiento.descripcion).includes(term)
+    );
+  }
+  state.page.tratamientos = 1;
+  renderTable("tratamientos");
+}
+
+function configurarBusquedaTratamientos() {
+  const input = $("#search-tratamientos");
+  if (!input) return;
+  input.addEventListener("input", () => filtrarTratamientos(input.value));
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    filtrarTratamientos(input.value);
+    const resultados = filteredRecords("tratamientos");
+    if (!resultados.length) return;
+    openModal("tratamientos", resultados[0].id);
+  });
+}
+
+function actualizarInsumoEnEstado(id, cambios) {
+  const listas = [state.data.insumos, state.search.insumos];
+  listas.forEach((lista) => {
+    if (!Array.isArray(lista)) return;
+    const insumo = lista.find((item) => item.id === id);
+    if (insumo) Object.assign(insumo, cambios);
+  });
+}
+
+async function actualizarStockInsumo(boton) {
+  const delta = Number(boton.dataset.stockDelta);
+  const id = Number(boton.dataset.insumoId);
+  if (!delta || !id) return;
+  const insumo = state.data.insumos.find((item) => item.id === id)
+    || (state.search.insumos || []).find((item) => item.id === id);
+  if (!insumo) return;
+  const nuevoStock = Number(insumo.stock || 0) + delta;
+  if (nuevoStock < 0) {
+    toast("El stock no puede ser negativo.", "error");
+    return;
+  }
+  if (nuevoStock < Number(insumo.stockReservado || 0)) {
+    toast("El stock no puede ser menor al stock reservado.", "error");
+    return;
+  }
+  const contenedor = boton.closest(".stock-quick");
+  const botones = contenedor ? Array.from(contenedor.querySelectorAll("button")) : [boton];
+  botones.forEach((accion) => { accion.disabled = true; });
+  const categoria = CATEGORIA_ID_POR_PUNTO[insumo.puntoPedido] || "1";
+  const payload = {
+    id: insumo.id,
+    nombre: insumo.nombre,
+    categoria: Number(categoria),
+    stock: nuevoStock
+  };
+  try {
+    await Api.update(entities.insumos.endpoint, insumo.id, payload);
+    actualizarInsumoEnEstado(insumo.id, { stock: nuevoStock });
+    renderTable("insumos");
+    renderDashboard();
+    toast(`Stock de ${insumo.nombre} actualizado a ${nuevoStock} uds.`);
+  } catch (error) {
+    botones.forEach((accion) => { accion.disabled = false; });
+    toast(error.message || "No se pudo actualizar el stock.", "error");
+  }
+}
+
 /* ---------- Carga de datos ---------- */
 async function loadEntity(entity) {
   try {
@@ -547,7 +640,10 @@ async function loadEntity(entity) {
   }
   renderAll();
   const term = ($(`#search-${entity}`)?.value || "").trim();
-  if (term) searchEntity(entity, term);
+  if (term) {
+    if (entity === "tratamientos") filtrarTratamientos(term);
+    else searchEntity(entity, term);
+  }
 }
 
 // Busqueda hibrida del backend: GET /buscar?texto= (por ID o por texto)
@@ -628,7 +724,15 @@ function renderTable(entity) {
   if (!pageItems.length) {
     tbody.innerHTML = emptyTableHtml(entity, total > 0);
   } else {
-    tbody.innerHTML = pageItems.map((item) => `<tr>${entities[entity].row(item)}${actionCell(entity, item)}</tr>`).join("");
+    tbody.innerHTML = pageItems.map((item) => {
+      if (entity === "tratamientos") {
+        return `<tr class="row-clickable" data-treatment-row="${item.id}">${entities[entity].row(item)}${actionCell(entity, item)}</tr>`;
+      }
+      if (entity === "insumos") {
+        return `<tr class="row-clickable" data-insumo-row="${item.id}">${entities[entity].row(item)}${actionCell(entity, item)}</tr>`;
+      }
+      return `<tr>${entities[entity].row(item)}${actionCell(entity, item)}</tr>`;
+    }).join("");
   }
 
   const summary = $(`#summary-${entity}`);
@@ -703,7 +807,7 @@ function renderDashboard() {
   setText("#metric-citas-hoy", pendientesHoy.length);
   setText("#metric-citas-sub", `${completadosHoy.length} completados · ${canceladosHoy.length} cancelados`);
   setText("#metric-insumos", criticos.length);
-  setText("#metric-insumos-sub", `${stockMedio.length} con stock medio`);
+  setText("#metric-insumos-sub", `${stockMedio.length} con stock bajo`);
   setText("#metric-ingresos", formatCurrency(ingresos));
   setText("#metric-ingresos-sub", "Turnos no cancelados del mes");
 
@@ -731,9 +835,9 @@ function renderDashboard() {
     "#stock-legend",
     "#stock-total",
     [
-      { label: "OK", value: insumosOk.length, tone: "ok" },
-      { label: "Stock medio", value: stockMedio.length, tone: "mid" },
-      { label: "Críticos", value: criticos.length, tone: "critical" }
+      { label: "Disponible", value: insumosOk.length, tone: "ok" },
+      { label: "Stock bajo", value: stockMedio.length, tone: "mid" },
+      { label: "Sin stock", value: criticos.length, tone: "critical" }
     ],
     "No hay insumos registrados.",
     "insumo"
@@ -770,6 +874,10 @@ function renderDashboard() {
 
 /* ---------- Modal CRUD ---------- */
 function openModal(entity, id = null) {
+  if (entity === "turnos" && id == null && !esPaciente) {
+    abrirModalSolicitarTurno();
+    return;
+  }
   const record = id ? state.data[entity].find((r) => r.id === id) || null : null;
   state.editing = { entity, id: record ? record.id : null };
   state.tiList = [];
@@ -962,7 +1070,9 @@ document.querySelectorAll("[data-seccion]").forEach((btn) => {
 });
 
 /* ---------- Eventos: búsqueda, filtros y paginación ---------- */
+configurarBusquedaTratamientos();
 Object.keys(entities).forEach((entity) => {
+  if (entity === "tratamientos") return;
   const input = $(`#search-${entity}`);
   if (input) input.addEventListener("input", debounce(() => searchEntity(entity, input.value), 350));
 });
@@ -1008,6 +1118,21 @@ document.addEventListener("click", async (event) => {
   if (tiRemove) {
     state.tiList = state.tiList.filter((ti) => ti.id !== Number(tiRemove.dataset.tiRemove));
     renderTiList();
+    return;
+  }
+  const stockStep = event.target.closest("[data-stock-delta]");
+  if (stockStep) {
+    await actualizarStockInsumo(stockStep);
+    return;
+  }
+  const treatmentRow = event.target.closest("[data-treatment-row]");
+  if (treatmentRow && !event.target.closest("button")) {
+    openModal("tratamientos", Number(treatmentRow.dataset.treatmentRow));
+    return;
+  }
+  const insumoRow = event.target.closest("[data-insumo-row]");
+  if (insumoRow && !event.target.closest("button")) {
+    openModal("insumos", Number(insumoRow.dataset.insumoRow));
     return;
   }
   const complete = event.target.closest('[data-action="complete"]');
@@ -1207,6 +1332,7 @@ async function iniciarVistaPaciente() {
 async function cargarOdontologosParaTurno() {
   try {
     state.odontologosParaTurno = await Api.list("Odontologo");
+    state.data.odontologos = state.odontologosParaTurno;
   } catch (error) {
     state.odontologosParaTurno = [];
     toast("No se pudieron cargar los odontólogos.", "error");
@@ -1217,6 +1343,7 @@ async function cargarOdontologosParaTurno() {
 async function cargarTratamientosParaTurno() {
   try {
     state.tratamientosParaTurno = await Api.list("Tratamiento");
+    state.data.tratamientos = state.tratamientosParaTurno;
   } catch (error) {
     state.tratamientosParaTurno = [];
     toast("No se pudieron cargar los tratamientos.", "error");
@@ -1248,6 +1375,13 @@ function renderSelectTratamientosTurno() {
     state.tratamientosParaTurno.map((t) => `<option value="${t.id}">${esc(t.descripcion)}</option>`).join("");
 }
 
+function renderSelectPacientesTurno() {
+  const sel = $("#selectPacienteTurno");
+  if (!sel) return;
+  sel.innerHTML = '<option value="">Seleccionar paciente…</option>' +
+    (state.data.pacientes || []).map((p) => `<option value="${p.id}">${esc(`${p.nombre} ${p.apellido}`)}</option>`).join("");
+}
+
 function renderMisTurnos() {
   const tbody = $("#tbody-mis-turnos");
   if (!tbody) return;
@@ -1270,80 +1404,372 @@ function renderMisTurnos() {
 }
 
 function configurarEventosPaciente() {
+  if (state.eventosPacienteConfigurados) return;
+  state.eventosPacienteConfigurados = true;
+  document.addEventListener("click", async (event) => {
+    const btnCancelar = event.target.closest(".button-cancelar-mi-turno");
+    if (!btnCancelar) return;
+    const turnoId = Number(btnCancelar.dataset.turnoId);
+    if (!turnoId || btnCancelar.dataset.enCurso === "true") return;
+    const confirmado = await confirmAction({
+      title: "Cancelar turno",
+      message: "¿Está seguro de que desea cancelar este turno?",
+      confirmLabel: "Cancelar turno",
+      tone: "danger",
+      icon: "event_busy"
+    });
+    if (!confirmado) return;
+    btnCancelar.dataset.enCurso = "true";
+    btnCancelar.disabled = true;
+    try {
+      await Api.patch(entities.turnos.endpoint, turnoId, "cancelar");
+      toast("Turno cancelado.");
+      await cargarMisTurnos();
+    } catch (error) {
+      toast(error.message || "No se pudo cancelar el turno.", "error");
+    } finally {
+      btnCancelar.dataset.enCurso = "false";
+      btnCancelar.disabled = false;
+    }
+  });
+}
+
+function configurarModalSegunRol() {
+  const campoPaciente = $("#campoPacienteTurno");
+  const selectPaciente = $("#selectPacienteTurno");
+  const campoDuracion = $("#campoDuracionTurno");
+  if (campoPaciente) campoPaciente.classList.toggle("hidden", esPaciente);
+  if (selectPaciente) selectPaciente.required = !esPaciente;
+  if (campoDuracion) campoDuracion.classList.toggle("hidden", !puedeElegirDuracionTurno);
+  actualizarChipsDuracionTurno();
+}
+
+function actualizarChipsDuracionTurno() {
+  const input = $("#inputDuracionTurno");
+  if (!input) return;
+  const duracionActual = Number(input.value);
+  document.querySelectorAll("#chipsDuracionTurno .duration-chip").forEach((chip) => {
+    const activo = Number(chip.dataset.duracion) === duracionActual;
+    chip.classList.toggle("is-active", activo);
+    chip.setAttribute("aria-pressed", String(activo));
+  });
+}
+
+async function asegurarCatalogosTurno() {
+  if (!state.odontologosParaTurno.length) {
+    await cargarOdontologosParaTurno();
+  } else {
+    renderSelectOdontologosTurno();
+  }
+  if (!state.tratamientosParaTurno.length) {
+    await cargarTratamientosParaTurno();
+  } else {
+    renderSelectTratamientosTurno();
+  }
+}
+
+async function asegurarPacientesTurno() {
+  if (esPaciente) return;
+  if (!(state.data.pacientes || []).length) {
+    try {
+      state.data.pacientes = await Api.list("Paciente");
+    } catch (error) {
+      toast("No se pudieron cargar los pacientes.", "error");
+    }
+  }
+  renderSelectPacientesTurno();
+}
+
+function mostrarEstadoSlots(mensaje, icono) {
+  const contenedor = $("#slotsDisponibles");
+  const resumen = $("#slotsResumen");
+  if (resumen) resumen.textContent = "";
+  if (!contenedor) return;
+  contenedor.innerHTML = `<div class="slots-empty"><span class="material-symbols-outlined" aria-hidden="true">${esc(icono)}</span><p>${esc(mensaje)}</p></div>`;
+}
+
+function extraerHoraTexto(valor) {
+  const texto = String(valor ?? "");
+  const coincidencia = texto.match(/T(\d{2}:\d{2})/);
+  if (coincidencia) return coincidencia[1];
+  const hora = texto.match(/\b(\d{2}:\d{2})\b/);
+  return hora ? hora[1] : "";
+}
+
+function normalizarHorarioDisponible(horario) {
+  const fechaHoraInicio = horario?.fechaHoraInicio || horario?.inicio || "";
+  const fechaHoraFin = horario?.fechaHoraFin || horario?.fin || "";
+  const horaInicio = horario?.horaInicio || extraerHoraTexto(fechaHoraInicio);
+  const horaFin = horario?.horaFin || extraerHoraTexto(fechaHoraFin);
+  return { fechaHoraInicio, fechaHoraFin, horaInicio, horaFin };
+}
+
+function seleccionarSlotTurno(boton, horario) {
+  if (!horario?.fechaHoraInicio) {
+    toast("El horario seleccionado no es válido.", "error");
+    return;
+  }
+  document.querySelectorAll("#slotsDisponibles .slot-button").forEach((otro) => {
+    otro.classList.remove("is-active");
+    otro.setAttribute("aria-pressed", "false");
+  });
+  boton.classList.add("is-active");
+  boton.setAttribute("aria-pressed", "true");
+  const inicioInput = $("#inputFechaHoraTurno");
+  const finInput = $("#inputFechaHoraFinTurno");
+  if (inicioInput) inicioInput.value = horario.fechaHoraInicio;
+  if (finInput) finInput.value = horario.fechaHoraFin;
+  state.turnoSlotSeleccionado = horario;
+  actualizarBotonSolicitarTurno();
+}
+
+function renderHorariosDisponibles(horarios) {
+  const contenedor = $("#slotsDisponibles");
+  const resumen = $("#slotsResumen");
+  if (!contenedor) return;
+  if (!horarios.length) {
+    if (resumen) resumen.textContent = "0 horarios";
+    contenedor.innerHTML = `<div class="slots-empty"><span class="material-symbols-outlined" aria-hidden="true">event_busy</span><p>No hay horarios libres para esta fecha</p></div>`;
+    return;
+  }
+  if (resumen) resumen.textContent = `${horarios.length} ${horarios.length === 1 ? "horario libre" : "horarios libres"}`;
+  contenedor.innerHTML = "";
+  horarios.forEach((horario) => {
+    const normalizado = normalizarHorarioDisponible(horario);
+    if (!normalizado.fechaHoraInicio) return;
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "slot-button";
+    boton.setAttribute("aria-pressed", "false");
+    boton.title = `${normalizado.horaInicio} a ${normalizado.horaFin}`;
+    boton.setAttribute("aria-label", `Horario de ${normalizado.horaInicio} a ${normalizado.horaFin}`);
+    boton.textContent = normalizado.horaInicio;
+    boton.addEventListener("click", () => seleccionarSlotTurno(boton, normalizado));
+    contenedor.appendChild(boton);
+  });
+}
+
+function reiniciarSeleccionTurno() {
+  state.turnoSlotSeleccionado = null;
+  const inicioInput = $("#inputFechaHoraTurno");
+  const finInput = $("#inputFechaHoraFinTurno");
+  if (inicioInput) inicioInput.value = "";
+  if (finInput) finInput.value = "";
+  document.querySelectorAll("#slotsDisponibles .slot-button").forEach((boton) => {
+    boton.classList.remove("is-active");
+    boton.setAttribute("aria-pressed", "false");
+  });
+  actualizarBotonSolicitarTurno();
+}
+
+function actualizarBotonSolicitarTurno() {
+  const boton = $("#btnEnviarSolicitudTurno");
+  if (!boton) return;
+  boton.disabled = !state.turnoSlotSeleccionado;
+  boton.title = state.turnoSlotSeleccionado ? "" : "Seleccioná un horario disponible";
+}
+
+function obtenerDuracionTurnoSolicitud() {
+  if (puedeElegirDuracionTurno) {
+    const input = $("#inputDuracionTurno");
+    const valor = Number(input?.value);
+    if (!Number.isInteger(valor) || valor < 1 || valor > 1440) return null;
+    return valor;
+  }
+  const tratamientoId = Number($("#selectTratamientoTurno")?.value || 0);
+  const tratamiento = state.tratamientosParaTurno.find((item) => item.id === tratamientoId);
+  const duracion = Number(tratamiento?.duracionMinutos);
+  return Number.isFinite(duracion) && duracion > 0 ? duracion : 30;
+}
+
+async function cargarHorariosDisponiblesTurno() {
+  const odontologoId = Number($("#selectOdontologoTurno")?.value || 0);
+  const fecha = $("#inputFechaTurno")?.value || "";
+  if (!odontologoId) {
+    reiniciarSeleccionTurno();
+    mostrarEstadoSlots("Elegí un odontólogo para ver los horarios disponibles.", "stethoscope");
+    return;
+  }
+  if (!fecha) {
+    reiniciarSeleccionTurno();
+    mostrarEstadoSlots("Elegí una fecha para ver los horarios disponibles.", "calendar_month");
+    return;
+  }
+  if (fecha < localDateKey(new Date())) {
+    reiniciarSeleccionTurno();
+    mostrarEstadoSlots("La fecha no puede ser anterior a hoy.", "event_busy");
+    return;
+  }
+  const duracion = obtenerDuracionTurnoSolicitud();
+  if (!duracion) {
+    reiniciarSeleccionTurno();
+    mostrarEstadoSlots("Ingresá una duración válida entre 1 y 1440 minutos.", "timer");
+    return;
+  }
+  reiniciarSeleccionTurno();
+  const solicitudId = state.turnosDisponiblesSolicitudId + 1;
+  state.turnosDisponiblesSolicitudId = solicitudId;
+  mostrarEstadoSlots("Buscando horarios disponibles…", "hourglass_empty");
+  try {
+    const horarios = await Api.turnos.obtenerDisponibles(odontologoId, fecha, duracion);
+    if (solicitudId !== state.turnosDisponiblesSolicitudId) return;
+    renderHorariosDisponibles(Array.isArray(horarios) ? horarios : []);
+  } catch (error) {
+    if (solicitudId !== state.turnosDisponiblesSolicitudId) return;
+    mostrarEstadoSlots(error?.message || "No se pudieron cargar los horarios disponibles.", "error");
+  }
+}
+
+function cerrarModalSolicitarTurno() {
+  const dialog = $("#modalSolicitarTurno");
+  if (dialog?.open) dialog.close();
+  reiniciarSeleccionTurno();
+  state.turnosDisponiblesSolicitudId += 1;
+}
+
+async function refrescarTurnosTrasSolicitud() {
+  if (esPaciente) {
+    await cargarMisTurnos();
+  } else {
+    await loadEntity("turnos");
+  }
+}
+
+async function abrirModalSolicitarTurno() {
+  const dialog = $("#modalSolicitarTurno");
+  if (!dialog) return;
+  configurarModalSegunRol();
+  const fechaInput = $("#inputFechaTurno");
+  const hoy = localDateKey(new Date());
+  if (fechaInput) {
+    fechaInput.min = hoy;
+    fechaInput.value = hoy;
+  }
+  reiniciarSeleccionTurno();
+  mostrarEstadoSlots("Elegí odontólogo y fecha para ver horarios disponibles.", "event");
+  if (!dialog.open) dialog.showModal();
+  await asegurarCatalogosTurno();
+  await asegurarPacientesTurno();
+  const odontologoId = Number($("#selectOdontologoTurno")?.value || 0);
+  if (odontologoId) {
+    await cargarHorariosDisponiblesTurno();
+  }
+}
+
+function configurarModalSolicitarTurno() {
+  if (state.eventosModalTurnoConfigurados) return;
+  state.eventosModalTurnoConfigurados = true;
+  const dialog = $("#modalSolicitarTurno");
   const btnSolicitar = $("#btnNuevoTurnoPaciente");
-  if (btnSolicitar) {
-    btnSolicitar.addEventListener("click", () => {
-      $("#modalSolicitarTurno").showModal();
-    });
-  }
-
-  const modalClose = $("#modalSolicitarTurnoCancel");
-  if (modalClose) {
-    modalClose.addEventListener("click", () => {
-      $("#modalSolicitarTurno").close();
-    });
-  }
-
+  const btnCancelar = $("#modalSolicitarTurnoCancel");
+  const btnCerrar = $("#modalSolicitarTurnoClose");
   const form = $("#formSolicitarTurno");
-  const submitTurnoButton = form ? form.querySelector('button[type="submit"]') : null;
+  const selectOdontologo = $("#selectOdontologoTurno");
+  const selectTratamiento = $("#selectTratamientoTurno");
+  const fechaInput = $("#inputFechaTurno");
+  const duracionInput = $("#inputDuracionTurno");
+  const chips = document.querySelectorAll("#chipsDuracionTurno .duration-chip");
+
+  if (fechaInput) {
+    const hoy = localDateKey(new Date());
+    fechaInput.min = hoy;
+    fechaInput.value = hoy;
+  }
+  if (duracionInput && !duracionInput.value) duracionInput.value = "30";
+  configurarModalSegunRol();
+  actualizarBotonSolicitarTurno();
+
+  if (btnSolicitar) btnSolicitar.addEventListener("click", () => abrirModalSolicitarTurno());
+  if (btnCancelar) btnCancelar.addEventListener("click", () => cerrarModalSolicitarTurno());
+  if (btnCerrar) btnCerrar.addEventListener("click", () => cerrarModalSolicitarTurno());
+  if (dialog) {
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) cerrarModalSolicitarTurno();
+    });
+    dialog.addEventListener("close", () => {
+      reiniciarSeleccionTurno();
+      state.turnosDisponiblesSolicitudId += 1;
+    });
+  }
+  if (selectOdontologo) selectOdontologo.addEventListener("change", cargarHorariosDisponiblesTurno);
+  if (selectTratamiento) selectTratamiento.addEventListener("change", cargarHorariosDisponiblesTurno);
+  if (fechaInput) fechaInput.addEventListener("change", cargarHorariosDisponiblesTurno);
+  if (duracionInput) {
+    const recargarDuracion = debounce(() => {
+      actualizarChipsDuracionTurno();
+      cargarHorariosDisponiblesTurno();
+    }, 350);
+    duracionInput.addEventListener("input", recargarDuracion);
+    duracionInput.addEventListener("change", () => {
+      actualizarChipsDuracionTurno();
+      cargarHorariosDisponiblesTurno();
+    });
+    duracionInput.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      actualizarChipsDuracionTurno();
+      cargarHorariosDisponiblesTurno();
+    });
+  }
+  chips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const duracion = Number(chip.dataset.duracion);
+      if (!Number.isFinite(duracion)) return;
+      if (duracionInput) duracionInput.value = String(duracion);
+      actualizarChipsDuracionTurno();
+      cargarHorariosDisponiblesTurno();
+    });
+  });
   if (form) {
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const odontologoId = Number($("#selectOdontologoTurno").value);
-      const tratamientoId = Number($("#selectTratamientoTurno").value);
-      const fechaHora = $("#inputFechaHoraTurno").value;
-
-      if (!odontologoId || !tratamientoId || !fechaHora) {
-        toast("Completá todos los campos para solicitar el turno.", "error");
+      const submitButton = $("#btnEnviarSolicitudTurno") || form.querySelector('button[type="submit"]');
+      if (!state.turnoSlotSeleccionado) {
+        toast("Seleccioná un horario disponible para solicitar el turno.", "error");
         return;
       }
-
-      await ejecutarConBloqueo(submitTurnoButton, "Solicitando…", async () => {
+      const odontologoId = Number(selectOdontologo?.value || 0);
+      const tratamientoId = Number(selectTratamiento?.value || 0);
+      const pacienteId = Number($("#selectPacienteTurno")?.value || 0);
+      if (!odontologoId) {
+        toast("Seleccioná un odontólogo.", "error");
+        return;
+      }
+      if (!tratamientoId) {
+        toast("Seleccioná un tratamiento.", "error");
+        return;
+      }
+      if (!esPaciente && !pacienteId) {
+        toast("Seleccioná un paciente.", "error");
+        return;
+      }
+      const payload = {
+        fechaHoraInicio: state.turnoSlotSeleccionado.fechaHoraInicio,
+        fechaHoraFin: state.turnoSlotSeleccionado.fechaHoraFin,
+        odontologoId,
+        tratamientoId
+      };
+      if (!esPaciente) payload.pacienteId = pacienteId;
+      await ejecutarConBloqueo(submitButton, "Solicitando…", async () => {
         try {
-          await Api.create("turnos", {
-            fechaHoraInicio: fechaHora,
-            fechaHoraFin: fechaHora,
-            pacienteId: 0,
-            odontologoId: odontologoId,
-            tratamientoId: tratamientoId
-          });
+          await Api.create(entities.turnos.endpoint, payload);
           toast("Turno solicitado correctamente.");
-          $("#modalSolicitarTurno").close();
-          await cargarMisTurnos();
+          cerrarModalSolicitarTurno();
+          await refrescarTurnosTrasSolicitud();
         } catch (error) {
           toast(error.message || "No se pudo solicitar el turno.", "error");
         }
       });
+      actualizarBotonSolicitarTurno();
     });
   }
-
-  document.addEventListener("click", async (event) => {
-    const btnCancelar = event.target.closest(".button-cancelar-mi-turno");
-    if (btnCancelar) {
-      const turnoId = Number(btnCancelar.dataset.turnoId);
-      const confirmado = await confirmAction({
-        title: "Cancelar turno",
-        message: "¿Está seguro de que desea cancelar este turno?",
-        confirmLabel: "Cancelar",
-        tone: "danger"
-      });
-      if (!confirmado) return;
-      if (btnCancelar.dataset.enCurso === "true") return;
-      btnCancelar.dataset.enCurso = "true";
-      btnCancelar.disabled = true;
-      try {
-        await Api.patch("turnos", turnoId, "cancelar");
-        toast("Turno cancelado.");
-        await cargarMisTurnos();
-      } catch (error) {
-        toast(error.message || "No se pudo cancelar el turno.", "error");
-      } finally {
-        btnCancelar.dataset.enCurso = "false";
-        btnCancelar.disabled = false;
-      }
-    }
-  });
 }
+
+
+
+
+
+
 
 /* ---------- Navegación por hash ---------- */
 function iniciarPanel() {
@@ -1355,6 +1781,7 @@ function iniciarPanel() {
 
   aplicarPermisos();
   inicializarSesion();
+  configurarModalSolicitarTurno();
 
   if (esPaciente) {
     document.querySelectorAll(".seccion-modulo").forEach((sec) => sec.classList.add("hidden"));

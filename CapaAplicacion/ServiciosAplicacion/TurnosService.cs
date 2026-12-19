@@ -6,9 +6,11 @@ using global::ProyectoOdontologia.CapaAplicacion.DtosInput;
 using global::ProyectoOdontologia.CapaAplicacion.DtosOutput;
 using global::CapaDominio.Entidades;
 using global::CapaDominio.Excepciones;
+using global::ProyectoOdontologia.CapaAplicacion.Excepciones;
 using global::CapaDominio.ObjetosDeValor;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -53,12 +55,12 @@ public class TurnosService : ITurnosService
                 cancellationToken);
 
             if (tratamiento == null)
-                throw new TratamientoNoEncontradoException(nuevoTurno.TratamientoId);
+                throw new RecursoNoEncontradoException(nuevoTurno.TratamientoId);
 
             Paciente? paciente = await _repositorioPaciente.ObtenerPacientePorId(nuevoTurno.PacienteId);
 
             if (paciente == null)
-                throw new PacienteNoEncontradoException(nuevoTurno.PacienteId);
+                throw new RecursoNoEncontradoException(nuevoTurno.PacienteId);
 
             if (_repositorioOdontologo == null)
                 throw new InvalidOperationException("No se configuró el repositorio de odontólogos.");
@@ -66,7 +68,7 @@ public class TurnosService : ITurnosService
             Odontologo? odontologo = await _repositorioOdontologo.ObtenerOdontologoPorId(nuevoTurno.OdontologoId);
 
             if (odontologo == null)
-                throw new OdontologoNoEncontradoException(nuevoTurno.OdontologoId);
+                throw new RecursoNoEncontradoException(nuevoTurno.OdontologoId);
 
             DateTime inicio = nuevoTurno.FechaHoraInicio;
             DateTime fin = inicio.Add(tratamiento.DuracionEstimada);
@@ -84,7 +86,14 @@ public class TurnosService : ITurnosService
                 nuevoTurno.OdontologoId,
                 nuevoTurno.TratamientoId);
 
-            AgendaDiaria.ValidarDisponibilidad(turnosDelDia, turno);
+            try
+            {
+                AgendaDiaria.ValidarDisponibilidad(turnosDelDia, turno);
+            }
+            catch (DomainException ex)
+            {
+                throw TraductorExcepcionesDominio.Traducir(ex);
+            }
 
             await _repositorioTurnos.AgregarTurnoAsync(turno, cancellationToken);
 
@@ -123,7 +132,7 @@ public class TurnosService : ITurnosService
                 cancellationToken);
 
             if (tratamiento == null)
-                throw new TratamientoNoEncontradoException(nuevoTurno.TratamientoId);
+                throw new RecursoNoEncontradoException(nuevoTurno.TratamientoId);
 
             if (_repositorioOdontologo == null)
                 throw new InvalidOperationException("No se configuró el repositorio de odontólogos.");
@@ -131,7 +140,7 @@ public class TurnosService : ITurnosService
             Odontologo? odontologo = await _repositorioOdontologo.ObtenerOdontologoPorId(nuevoTurno.OdontologoId);
 
             if (odontologo == null)
-                throw new OdontologoNoEncontradoException(nuevoTurno.OdontologoId);
+                throw new RecursoNoEncontradoException(nuevoTurno.OdontologoId);
 
             DateTime inicio = nuevoTurno.FechaHoraInicio;
             DateTime fin = inicio.Add(tratamiento.DuracionEstimada);
@@ -149,7 +158,14 @@ public class TurnosService : ITurnosService
                 nuevoTurno.OdontologoId,
                 nuevoTurno.TratamientoId);
 
-            AgendaDiaria.ValidarDisponibilidad(turnosDelDia, turno);
+            try
+            {
+                AgendaDiaria.ValidarDisponibilidad(turnosDelDia, turno);
+            }
+            catch (DomainException ex)
+            {
+                throw TraductorExcepcionesDominio.Traducir(ex);
+            }
 
             await _repositorioTurnos.AgregarTurnoAsync(turno, cancellationToken);
 
@@ -165,6 +181,11 @@ public class TurnosService : ITurnosService
 
             throw;
         }
+    }
+
+    public async Task<Paciente?> ObtenerPacientePorUsuarioIdAsync(int usuarioId, CancellationToken cancellationToken = default)
+    {
+        return await _repositorioPaciente.ObtenerPacientePorUsuarioIdAsync(usuarioId);
     }
 
     public async Task<List<IntervaloTiempoDto>> ConsultarHuecosDisponiblesAsync(
@@ -184,19 +205,106 @@ public class TurnosService : ITurnosService
 
         AgendaDiaria agenda = new AgendaDiaria(request.OdontologoId, request.Fecha.Date, turnosDelDia);
 
-        IEnumerable<IntervaloDeTiempo> huecos = agenda.ObtenerHuecosDisponibles(
+        IEnumerable<IntervaloDeTiempo> huecosMañana = agenda.ObtenerHuecosDisponibles(
             TimeSpan.FromHours(8),
-            TimeSpan.FromHours(18),
+            TimeSpan.FromHours(12),
+            TimeSpan.FromMinutes(request.DuracionMinutos));
+
+        IEnumerable<IntervaloDeTiempo> huecosTarde = agenda.ObtenerHuecosDisponibles(
+            TimeSpan.FromHours(16),
+            TimeSpan.FromHours(20),
             TimeSpan.FromMinutes(request.DuracionMinutos));
 
         List<IntervaloTiempoDto> resultado = new List<IntervaloTiempoDto>();
 
-        foreach (IntervaloDeTiempo hueco in huecos)
+        foreach (IntervaloDeTiempo hueco in huecosMañana.Concat(huecosTarde))
         {
             resultado.Add(new IntervaloTiempoDto(hueco.Inicio, hueco.Fin));
         }
 
         return resultado;
+    }
+
+    public async Task<List<HorarioDisponibleDto>> ObtenerHorariosDisponiblesAsync(
+        int odontologoId,
+        DateOnly fecha,
+        int duracionMinutos = 30,
+        CancellationToken cancellationToken = default)
+    {
+        if (odontologoId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(odontologoId), "El identificador del odontólogo debe ser mayor a 0.");
+
+        if (duracionMinutos <= 0)
+            throw new ArgumentOutOfRangeException(nameof(duracionMinutos), "La duración del turno debe ser mayor a 0 minutos.");
+
+        DateOnly hoy = DateOnly.FromDateTime(DateTime.Now);
+
+        if (fecha < hoy)
+            throw new ArgumentOutOfRangeException(nameof(fecha), "La fecha no puede ser anterior a hoy.");
+
+        DateTime fechaDelDia = new DateTime(fecha.Year, fecha.Month, fecha.Day);
+
+        IReadOnlyList<Turno> turnosDelDia = await _repositorioTurnos.ObtenerTurnosActivosDelDiaAsync(
+            odontologoId,
+            fechaDelDia,
+            cancellationToken);
+
+        List<HorarioDisponibleDto> horarios = new List<HorarioDisponibleDto>();
+        DateTime ahora = DateTime.Now;
+        bool esHoy = fecha == hoy;
+
+        AgregarBloquesDisponibles(horarios, turnosDelDia, fechaDelDia, 8, 12, duracionMinutos, esHoy, ahora);
+        AgregarBloquesDisponibles(horarios, turnosDelDia, fechaDelDia, 16, 20, duracionMinutos, esHoy, ahora);
+
+        return horarios;
+    }
+
+    private static void AgregarBloquesDisponibles(
+        List<HorarioDisponibleDto> horarios,
+        IReadOnlyList<Turno> turnosDelDia,
+        DateTime fechaDelDia,
+        int horaInicioJornada,
+        int horaFinJornada,
+        int duracionMinutos,
+        bool esHoy,
+        DateTime ahora)
+    {
+        DateTime inicioJornada = fechaDelDia.AddHours(horaInicioJornada);
+        DateTime finJornada = fechaDelDia.AddHours(horaFinJornada);
+        TimeSpan duracion = TimeSpan.FromMinutes(duracionMinutos);
+
+        for (DateTime inicioBloque = inicioJornada; inicioBloque.Add(duracion) <= finJornada; inicioBloque = inicioBloque.Add(duracion))
+        {
+            DateTime finBloque = inicioBloque.Add(duracion);
+
+            if (esHoy && inicioBloque <= ahora)
+                continue;
+
+            bool ocupado = false;
+
+            for (int indice = 0; indice < turnosDelDia.Count; indice++)
+            {
+                Turno turno = turnosDelDia[indice];
+
+                if (turno.Estado == EstadoTurno.Cancelado)
+                    continue;
+
+                if (inicioBloque < turno.FechaHoraFin && finBloque > turno.FechaHoraInicio)
+                {
+                    ocupado = true;
+                    break;
+                }
+            }
+
+            if (ocupado)
+                continue;
+
+            horarios.Add(new HorarioDisponibleDto(
+                inicioBloque.ToString("HH:mm", CultureInfo.InvariantCulture),
+                finBloque.ToString("HH:mm", CultureInfo.InvariantCulture),
+                inicioBloque.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
+                finBloque.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)));
+        }
     }
 
     public async Task CancelarTurnoAsync(int id, CancellationToken cancellationToken = default)
@@ -210,9 +318,16 @@ public class TurnosService : ITurnosService
             Turno? turno = await _repositorioTurnos.ObtenerTurnoPorIdAsync(id, cancellationToken);
 
             if (turno == null)
-                throw new TurnoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
 
-            turno.Cancelar();
+            try
+            {
+                turno.Cancelar();
+            }
+            catch (DomainException ex)
+            {
+                throw TraductorExcepcionesDominio.Traducir(ex);
+            }
 
             await _repositorioTurnos.ActualizarTurnoAsync(turno, cancellationToken);
 
@@ -244,12 +359,19 @@ public class TurnosService : ITurnosService
             Turno? turno = await _repositorioTurnos.ObtenerTurnoPorIdAsync(id, cancellationToken);
 
             if (turno == null)
-                throw new TurnoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
 
             if (turno.PacienteId != paciente.Id)
                 throw new UnauthorizedAccessException("No puede cancelar un turno que no le pertenece.");
 
-            turno.Cancelar();
+            try
+            {
+                turno.Cancelar();
+            }
+            catch (DomainException ex)
+            {
+                throw TraductorExcepcionesDominio.Traducir(ex);
+            }
 
             await _repositorioTurnos.ActualizarTurnoAsync(turno, cancellationToken);
 
@@ -268,7 +390,7 @@ public class TurnosService : ITurnosService
     public async Task CompletarTurnoAsync(int id, CancellationToken cancellationToken = default)
     {
         if (id <= 0)
-            throw new TurnoNoEncontradoException(id);
+            throw new RecursoNoEncontradoException(id);
 
         bool transaccionPropia = !_unitOfWork.TransaccionActiva;
 
@@ -277,7 +399,7 @@ public class TurnosService : ITurnosService
         Turno? turno = await _repositorioTurnos.ObtenerTurnoPorIdAsync(id, cancellationToken);
 
         if (turno == null)
-            throw new TurnoNoEncontradoException(id);
+            throw new RecursoNoEncontradoException(id);
 
         if (turno.Estado == EstadoTurno.Completado)
         {
@@ -287,7 +409,14 @@ public class TurnosService : ITurnosService
             return;
         }
 
-        turno.Completar();
+        try
+        {
+            turno.Completar();
+        }
+        catch (DomainException ex)
+        {
+            throw TraductorExcepcionesDominio.Traducir(ex);
+        }
 
         if (_tratamientoService == null)
             throw new InvalidOperationException("No se configuró el servicio de tratamientos para consumir insumos.");
@@ -314,12 +443,12 @@ public class TurnosService : ITurnosService
             Tratamiento? tratamiento = await _repositorioTratamiento.ObtenerTratamientoPorId(turnoDto.TratamientoId);
 
             if (tratamiento == null)
-                throw new TratamientoNoEncontradoException(turnoDto.TratamientoId);
+                throw new RecursoNoEncontradoException(turnoDto.TratamientoId);
 
             Paciente? paciente = await _repositorioPaciente.ObtenerPacientePorId(turnoDto.PacienteId);
 
             if (paciente == null)
-                throw new PacienteNoEncontradoException(turnoDto.PacienteId);
+                throw new RecursoNoEncontradoException(turnoDto.PacienteId);
 
             if (_repositorioOdontologo == null)
                 throw new InvalidOperationException("No se configuró el repositorio de odontólogos.");
@@ -327,7 +456,7 @@ public class TurnosService : ITurnosService
             Odontologo? odontologo = await _repositorioOdontologo.ObtenerOdontologoPorId(turnoDto.OdontologoId);
 
             if (odontologo == null)
-                throw new OdontologoNoEncontradoException(turnoDto.OdontologoId);
+                throw new RecursoNoEncontradoException(turnoDto.OdontologoId);
 
             IEnumerable<Turno> turnosOdontologo = await _repositorioTurnos.ObtenerTodos();
 
@@ -354,7 +483,14 @@ public class TurnosService : ITurnosService
                 }
             }
 
-            agendaDelDia.ValidarDisponibilidad(nuevoTurno);
+            try
+            {
+                agendaDelDia.ValidarDisponibilidad(nuevoTurno);
+            }
+            catch (DomainException ex)
+            {
+                throw TraductorExcepcionesDominio.Traducir(ex);
+            }
 
             await _repositorioTurnos.AgregarTurno(nuevoTurno);
 
@@ -375,7 +511,7 @@ public class TurnosService : ITurnosService
         Turno? turno = await _repositorioTurnos.ObtenerTurnoPorId(id);
 
         if (turno == null)
-            throw new TurnoNoEncontradoException(id);
+            throw new RecursoNoEncontradoException(id);
 
         return TurnoMapper.Map(turno);
     }
@@ -400,17 +536,17 @@ public class TurnosService : ITurnosService
             Turno? existente = await _repositorioTurnos.ObtenerTurnoPorId(id);
 
             if (existente == null)
-                throw new TurnoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
 
             Tratamiento? tratamiento = await _repositorioTratamiento.ObtenerTratamientoPorId(turnoEditado.TratamientoId);
 
             if (tratamiento == null)
-                throw new TratamientoNoEncontradoException(turnoEditado.TratamientoId);
+                throw new RecursoNoEncontradoException(turnoEditado.TratamientoId);
 
             Paciente? paciente = await _repositorioPaciente.ObtenerPacientePorId(turnoEditado.PacienteId);
 
             if (paciente == null)
-                throw new PacienteNoEncontradoException(turnoEditado.PacienteId);
+                throw new RecursoNoEncontradoException(turnoEditado.PacienteId);
 
             if (_repositorioOdontologo == null)
                 throw new InvalidOperationException("No se configuró el repositorio de odontólogos.");
@@ -418,12 +554,19 @@ public class TurnosService : ITurnosService
             Odontologo? odontologo = await _repositorioOdontologo.ObtenerOdontologoPorId(turnoEditado.OdontologoId);
 
             if (odontologo == null)
-                throw new OdontologoNoEncontradoException(turnoEditado.OdontologoId);
+                throw new RecursoNoEncontradoException(turnoEditado.OdontologoId);
 
             DateTime inicio = turnoEditado.FechaHoraInicio;
             DateTime fin = inicio.Add(tratamiento.DuracionEstimada);
 
-            existente.Reprogramar(inicio, fin);
+            try
+            {
+                existente.Reprogramar(inicio, fin);
+            }
+            catch (DomainException ex)
+            {
+                throw TraductorExcepcionesDominio.Traducir(ex);
+            }
 
             IReadOnlyList<Turno> turnosDelDia = await _repositorioTurnos.ObtenerTurnosDelDiaAsync(
                 turnoEditado.OdontologoId,
@@ -442,7 +585,7 @@ public class TurnosService : ITurnosService
                     continue;
 
                 if (turnoActual.Horario.SeSolapaCon(nuevoHorario))
-                    throw new TurnoSolapadoException("El turno se solapa con otro turno existente de la agenda.");
+                    throw new ConflictoNegocioException("El turno se solapa con otro turno existente de la agenda.");
             }
 
             Turno turnoModificado = new Turno(
@@ -479,12 +622,12 @@ public class TurnosService : ITurnosService
             Turno? existe = await _repositorioTurnos.ObtenerTurnoPorId(id);
 
             if (existe == null)
-                throw new TurnoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
 
             bool eliminado = await _repositorioTurnos.EliminarTurno(id);
 
             if (!eliminado)
-                throw new TurnoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
 
             if (transaccionPropia)
                 await _unitOfWork.CommitAsync();

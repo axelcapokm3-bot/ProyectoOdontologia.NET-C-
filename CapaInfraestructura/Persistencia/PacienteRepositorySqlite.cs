@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using CapaAplicacion.Interfaces;
+using CapaAplicacion.Utilidades;
 using CapaDominio.Entidades;
 using Dapper;
 
@@ -75,10 +76,10 @@ WHERE Id = @Id;";
 SELECT Id, UsuarioId, Nombre, Apellido, FechaNacimiento, Telefono, Email
 FROM Pacientes
 WHERE CAST(Id AS TEXT) = @Texto
-   OR Nombre LIKE @Patron
-   OR Apellido LIKE @Patron
-   OR Email LIKE @Patron
-   OR Telefono LIKE @Patron
+   OR Nombre LIKE @Patron COLLATE NOCASE ESCAPE '\'
+   OR Apellido LIKE @Patron COLLATE NOCASE ESCAPE '\'
+   OR Email LIKE @Patron COLLATE NOCASE ESCAPE '\'
+   OR Telefono LIKE @Patron COLLATE NOCASE ESCAPE '\'
 ORDER BY Apellido, Nombre;";
 
         IEnumerable<PacienteRow> resultado = await _unitOfWork.Connection.QueryAsync<PacienteRow>(
@@ -87,7 +88,7 @@ ORDER BY Apellido, Nombre;";
                 new
                 {
                     Texto = busqueda,
-                    Patron = "%" + busqueda + "%"
+                    Patron = LikeHelper.ConstruirPatronLike(busqueda)
                 },
                 _unitOfWork.Transaction));
 

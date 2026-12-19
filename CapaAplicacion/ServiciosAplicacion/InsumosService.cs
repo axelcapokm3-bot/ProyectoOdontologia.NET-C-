@@ -6,6 +6,7 @@ using global::ProyectoOdontologia.CapaAplicacion.DtosInput;
 using global::ProyectoOdontologia.CapaAplicacion.DtosOutput;
 using CapaDominio.Entidades;
 using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -38,7 +39,7 @@ public class InsumosService : IInsumosService
             Insumo nuevoInsumo = new Insumo(
                 0,
                 insumo.Nombre,
-                insumo.Categoria,
+                InsumoMapper.ConvertirCategoria(insumo.Categoria),
                 insumo.Stock);
 
             await _repositorioInsumos.AgregarInsumo(nuevoInsumo);
@@ -74,7 +75,7 @@ public class InsumosService : IInsumosService
 
         if (insumo == null)
         {
-            throw new InsumoNoEncontradoException(id);
+            throw new RecursoNoEncontradoException(id);
         }
 
         return InsumoMapper.Map(insumo);
@@ -104,14 +105,21 @@ public class InsumosService : IInsumosService
 
             if (insumo == null)
             {
-                throw new InsumoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
             }
 
-            insumo.Actualizar(
-                insumoEditado.Nombre,
-                insumoEditado.Categoria,
-                insumoEditado.Stock,
-                insumo.StockReservado);
+            try
+            {
+                insumo.Actualizar(
+                    insumoEditado.Nombre,
+                    InsumoMapper.ConvertirCategoria(insumoEditado.Categoria),
+                    insumoEditado.Stock,
+                    insumo.StockReservado);
+            }
+            catch (DomainException ex)
+            {
+                throw TraductorExcepcionesDominio.Traducir(ex);
+            }
 
             await _repositorioInsumos.ActualizarInsumo(insumo);
 
@@ -140,14 +148,14 @@ public class InsumosService : IInsumosService
 
             if (insumo == null)
             {
-                throw new InsumoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
             }
 
             bool eliminado = await _repositorioInsumos.EliminarInsumo(id);
 
             if (!eliminado)
             {
-                throw new InsumoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
             }
 
             if (transaccionPropia)

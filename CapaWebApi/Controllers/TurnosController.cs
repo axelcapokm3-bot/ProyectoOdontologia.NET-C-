@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using CapaAplicacion.Interfaces;
+using CapaDominio.Entidades;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
 using ProyectoOdontologia.CapaAplicacion.DtosOutput;
 using System.Security.Claims;
@@ -82,6 +83,40 @@ namespace CapaWebApi.Controllers
             return Ok(huecos);
         }
 
+        [HttpGet("disponibles")]
+        [Authorize(Roles = "Admin,Odontologo,Recepcionista,Paciente")]
+        public async Task<ActionResult<List<HorarioDisponibleDto>>> ObtenerDisponibles(
+            [FromQuery] int odontologoId,
+            [FromQuery] DateOnly fecha,
+            [FromQuery] int duracionMinutos = 30,
+            CancellationToken cancellationToken = default)
+        {
+            if (odontologoId <= 0)
+            {
+                return BadRequest("El identificador del odontólogo debe ser mayor a 0.");
+            }
+
+            if (duracionMinutos <= 0)
+            {
+                return BadRequest("La duración del turno debe ser mayor a 0 minutos.");
+            }
+
+            DateOnly hoy = DateOnly.FromDateTime(DateTime.Now);
+
+            if (fecha < hoy)
+            {
+                return BadRequest("La fecha no puede ser anterior a hoy.");
+            }
+
+            var horarios = await _turnosService.ObtenerHorariosDisponiblesAsync(
+                odontologoId,
+                fecha,
+                duracionMinutos,
+                cancellationToken);
+
+            return Ok(horarios);
+        }
+
         [HttpPost]
         [Authorize(Roles = "Admin,Odontologo,Recepcionista,Paciente")]
         public async Task<ActionResult<int>> Guardar([FromBody] CrearTurnoRequestDto turno, CancellationToken cancellationToken)
@@ -93,7 +128,19 @@ namespace CapaWebApi.Controllers
             if (rolUsuario != null && rolUsuario.Equals("Paciente", System.StringComparison.OrdinalIgnoreCase))
             {
                 int usuarioId = ObtenerUsuarioIdDelToken();
-                int id = await _turnosService.RegistrarTurnoParaPacienteAsync(turno, usuarioId, cancellationToken);
+                Paciente? paciente = await _turnosService.ObtenerPacientePorUsuarioIdAsync(usuarioId, cancellationToken);
+                if (paciente is null)
+                {
+                    return BadRequest("No se encontró el paciente vinculado al usuario autenticado.");
+                }
+                var turnoPaciente = new CrearTurnoRequestDto
+                {
+                    FechaHoraInicio = turno.FechaHoraInicio,
+                    PacienteId = paciente.Id,
+                    OdontologoId = turno.OdontologoId,
+                    TratamientoId = turno.TratamientoId
+                };
+                int id = await _turnosService.RegistrarTurnoParaPacienteAsync(turnoPaciente, usuarioId, cancellationToken);
                 return StatusCode(StatusCodes.Status201Created, id);
             }
 

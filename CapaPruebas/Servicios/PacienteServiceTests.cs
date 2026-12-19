@@ -1,7 +1,7 @@
 namespace ProyectoOdontologia.Tests.Servicios;
 
 using CapaDominio.Entidades;
-using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using Moq;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
 using ProyectoOdontologia.CapaAplicacion.DtosOutput;
@@ -182,7 +182,7 @@ public class PacienteServiceTests
             .ReturnsAsync((Paciente?)null);
 
         // Act & Assert
-        await Assert.ThrowsAsync<PacienteNoEncontradoException>(() => _servicio.ActualizarPacienteAsync(99, CrearPacienteDto()));
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(() => _servicio.ActualizarPacienteAsync(99, CrearPacienteDto()));
         _mockRepositorio.Verify(r => r.ActualizarPaciente(It.IsAny<Paciente>()), Times.Never);
     }
 }

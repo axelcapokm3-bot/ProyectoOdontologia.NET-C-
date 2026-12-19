@@ -1,7 +1,7 @@
 namespace ProyectoOdontologia.Tests.Servicios;
 
 using CapaDominio.Entidades;
-using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using Moq;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
 using ProyectoOdontologia.CapaAplicacion.ServiciosAplicacion;
@@ -72,7 +72,7 @@ public class TratamientoServiceTests
             .ReturnsAsync((Insumo?)null);
 
         // Act & Assert
-        await Assert.ThrowsAsync<InsumoNoEncontradoException>(
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(
             () => _servicio.RegistrarTratamientoAsync(CrearDto()));
 
         _mockTratamientos.Verify(r => r.AgregarTratamiento(It.IsAny<Tratamiento>()), Times.Never);
@@ -116,7 +116,7 @@ public class TratamientoServiceTests
     public async Task EliminarTratamientoAsync_IdInexistente_LanzaTratamientoNoEncontrado()
     {
         // Act & Assert
-        await Assert.ThrowsAsync<TratamientoNoEncontradoException>(
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(
             () => _servicio.EliminarTratamientoAsync(99));
 
         _mockTratamientos.Verify(r => r.EliminarTratamiento(It.IsAny<int>()), Times.Never);
@@ -222,7 +222,7 @@ public class TratamientoServiceTests
             .ReturnsAsync(tratamiento);
 
         // Act & Assert
-        await Assert.ThrowsAsync<StockInsuficienteException>(
+        await Assert.ThrowsAsync<ConflictoNegocioException>(
             () => _servicio.ConsumirInsumosAsync(1));
 
         _mockInsumos.Verify(r => r.ActualizarInsumo(It.IsAny<Insumo>()), Times.Never);
@@ -233,7 +233,7 @@ public class TratamientoServiceTests
     public async Task ConsumirInsumosAsync_TratamientoInexistente_LanzaTratamientoNoEncontrado()
     {
         // Act & Assert
-        await Assert.ThrowsAsync<TratamientoNoEncontradoException>(
+        await Assert.ThrowsAsync<RecursoNoEncontradoException>(
             () => _servicio.ConsumirInsumosAsync(99));
 
         _mockInsumos.Verify(r => r.ActualizarInsumo(It.IsAny<Insumo>()), Times.Never);

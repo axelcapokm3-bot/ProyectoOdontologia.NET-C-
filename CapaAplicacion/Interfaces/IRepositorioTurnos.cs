@@ -26,6 +26,8 @@ public interface IRepositorioTurnos
 
     Task<IReadOnlyList<Turno>> ObtenerTurnosDelDiaAsync(int odontologoId, DateTime fecha, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<Turno>> ObtenerTurnosActivosDelDiaAsync(int odontologoId, DateTime fecha, CancellationToken cancellationToken = default);
+
     Task<int> AgregarTurnoAsync(Turno turno, CancellationToken cancellationToken = default);
 
     Task ActualizarTurnoAsync(Turno turno, CancellationToken cancellationToken = default);

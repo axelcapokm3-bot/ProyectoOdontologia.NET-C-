@@ -149,6 +149,31 @@ ORDER BY FechaHoraInicio;";
         return turnos.ToList();
     }
 
+    public async Task<IReadOnlyList<Turno>> ObtenerTurnosActivosDelDiaAsync(int odontologoId, DateTime fecha, CancellationToken cancellationToken = default)
+    {
+        const string sql = @"
+SELECT Id, FechaHoraInicio, FechaHoraFin, PacienteId, OdontologoId, TratamientoId, Estado
+FROM Turnos
+WHERE OdontologoId = @OdontologoId
+  AND DATE(FechaHoraInicio) = DATE(@Fecha)
+  AND Estado <> @EstadoCancelado
+ORDER BY FechaHoraInicio;";
+
+        IEnumerable<Turno> turnos = await _unitOfWork.Connection.QueryAsync<Turno>(
+            new CommandDefinition(
+                sql,
+                new
+                {
+                    OdontologoId = odontologoId,
+                    Fecha = fecha.Date,
+                    EstadoCancelado = (int)EstadoTurno.Cancelado
+                },
+                _unitOfWork.Transaction,
+                cancellationToken: cancellationToken));
+
+        return turnos.ToList();
+    }
+
     public async Task<int> AgregarTurnoAsync(Turno turno, CancellationToken cancellationToken = default)
     {
         if (turno is null) throw new ArgumentNullException(nameof(turno));

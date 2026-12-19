@@ -227,15 +227,15 @@ public class TratamientoRepositorySqliteTests
         await using UnitOfWorkSqlite unitOfWork = baseDeDatos.CrearUnitOfWork();
         TratamientoRepositorySqlite repositorio = new TratamientoRepositorySqlite(unitOfWork);
 
-        Tratamiento primero = new Tratamiento(0, "Limpieza dental", 5000m, new List<TratamientoInsumo>());
-        Tratamiento segundo = new Tratamiento(0, "Extracción de muela", 12000m, new List<TratamientoInsumo>());
+        Tratamiento primero = new Tratamiento(0, "Procedimiento Alfa", 5000m, new List<TratamientoInsumo>());
+        Tratamiento segundo = new Tratamiento(0, "Procedimiento Beta", 12000m, new List<TratamientoInsumo>());
 
         await repositorio.AgregarTratamiento(primero);
         await repositorio.AgregarTratamiento(segundo);
 
         // Act
         List<Tratamiento> porId = await repositorio.BuscarTratamientos(segundo.Id.ToString());
-        List<Tratamiento> porDescripcion = await repositorio.BuscarTratamientos("limpieza");
+        List<Tratamiento> porDescripcion = await repositorio.BuscarTratamientos("procedimiento alfa");
 
         // Assert
         Assert.Single(porId);

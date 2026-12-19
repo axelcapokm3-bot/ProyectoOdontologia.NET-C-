@@ -1,7 +1,7 @@
 namespace ProyectoOdontologia.Tests.WebApi;
 
 using System.Text.Json;
-using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using CapaWebApi.Middlewares;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -30,124 +30,48 @@ public class ExceptionHandlingMiddlewareTests
     }
 
     [Fact]
-    public async Task InvokeAsync_TurnoSolapado_Responde409()
+    public async Task InvokeAsync_RecursoNoEncontrado_Responde404()
     {
         // Act
         ResultadoMiddleware resultado = await EjecutarAsync(
-            new TurnoSolapadoException("El turno se solapa con otro turno existente."));
+            new RecursoNoEncontradoException("Turno con ID 77 no encontrado."));
+
+        // Assert
+        Assert.Equal(StatusCodes.Status404NotFound, resultado.Contexto.Response.StatusCode);
+        Assert.Equal("application/problem+json", resultado.Contexto.Response.ContentType);
+        Assert.NotNull(resultado.Problema);
+        Assert.Equal(StatusCodes.Status404NotFound, resultado.Problema!.Status);
+        Assert.Equal("Recurso no encontrado", resultado.Problema.Title);
+        Assert.Contains("77", resultado.Problema.Detail);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_ConflictoNegocio_Responde409()
+    {
+        // Act
+        ResultadoMiddleware resultado = await EjecutarAsync(
+            new ConflictoNegocioException("El turno se solapa con otro turno existente."));
 
         // Assert
         Assert.Equal(StatusCodes.Status409Conflict, resultado.Contexto.Response.StatusCode);
         Assert.Equal("application/problem+json", resultado.Contexto.Response.ContentType);
         Assert.NotNull(resultado.Problema);
         Assert.Equal(StatusCodes.Status409Conflict, resultado.Problema!.Status);
+        Assert.Equal("Conflicto de negocio", resultado.Problema.Title);
     }
 
     [Fact]
-    public async Task InvokeAsync_PacienteNoEncontrado_Responde404()
-    {
-        // Act
-        ResultadoMiddleware resultado = await EjecutarAsync(new PacienteNoEncontradoException(99));
-
-        // Assert
-        Assert.Equal(StatusCodes.Status404NotFound, resultado.Contexto.Response.StatusCode);
-        Assert.NotNull(resultado.Problema);
-        Assert.Equal(StatusCodes.Status404NotFound, resultado.Problema!.Status);
-        Assert.Contains("99", resultado.Problema.Detail);
-    }
-
-    [Fact]
-    public async Task InvokeAsync_OdontologoNoEncontrado_Responde404()
-    {
-        // Act
-        ResultadoMiddleware resultado = await EjecutarAsync(new OdontologoNoEncontradoException(44));
-
-        // Assert
-        Assert.Equal(StatusCodes.Status404NotFound, resultado.Contexto.Response.StatusCode);
-        Assert.NotNull(resultado.Problema);
-        Assert.Equal(StatusCodes.Status404NotFound, resultado.Problema!.Status);
-        Assert.Contains("44", resultado.Problema.Detail);
-    }
-
-    [Fact]
-    public async Task InvokeAsync_TratamientoNoEncontrado_Responde404()
-    {
-        // Act
-        ResultadoMiddleware resultado = await EjecutarAsync(new TratamientoNoEncontradoException(55));
-
-        // Assert
-        Assert.Equal(StatusCodes.Status404NotFound, resultado.Contexto.Response.StatusCode);
-        Assert.NotNull(resultado.Problema);
-        Assert.Equal(StatusCodes.Status404NotFound, resultado.Problema!.Status);
-        Assert.Contains("55", resultado.Problema.Detail);
-    }
-
-    [Fact]
-    public async Task InvokeAsync_TurnoNoEncontrado_Responde404()
-    {
-        // Act
-        ResultadoMiddleware resultado = await EjecutarAsync(new TurnoNoEncontradoException(77));
-
-        // Assert
-        Assert.Equal(StatusCodes.Status404NotFound, resultado.Contexto.Response.StatusCode);
-        Assert.NotNull(resultado.Problema);
-        Assert.Equal(StatusCodes.Status404NotFound, resultado.Problema!.Status);
-        Assert.Equal("Turno no encontrado", resultado.Problema.Title);
-        Assert.Contains("77", resultado.Problema.Detail);
-    }
-
-    [Fact]
-    public async Task InvokeAsync_InsumoNoEncontrado_Responde404()
-    {
-        // Act
-        ResultadoMiddleware resultado = await EjecutarAsync(new InsumoNoEncontradoException(66));
-
-        // Assert
-        Assert.Equal(StatusCodes.Status404NotFound, resultado.Contexto.Response.StatusCode);
-        Assert.NotNull(resultado.Problema);
-        Assert.Equal(StatusCodes.Status404NotFound, resultado.Problema!.Status);
-        Assert.Contains("66", resultado.Problema.Detail);
-    }
-
-    [Fact]
-    public async Task InvokeAsync_StockInsuficiente_Responde409()
-    {
-        // Act
-        ResultadoMiddleware resultado = await EjecutarAsync(new StockInsuficienteException(7, 20, 5));
-
-        // Assert
-        Assert.Equal(StatusCodes.Status409Conflict, resultado.Contexto.Response.StatusCode);
-        Assert.NotNull(resultado.Problema);
-        Assert.Equal(StatusCodes.Status409Conflict, resultado.Problema!.Status);
-        Assert.Contains("7", resultado.Problema.Detail);
-    }
-
-    [Fact]
-    public async Task InvokeAsync_DomainExceptionGenerica_Responde400()
+    public async Task InvokeAsync_AplicacionException_Responde400()
     {
         // Act
         ResultadoMiddleware resultado = await EjecutarAsync(
-            new DomainException("Regla de negocio incumplida."));
+            new AplicacionException("Regla de negocio incumplida."));
 
         // Assert
         Assert.Equal(StatusCodes.Status400BadRequest, resultado.Contexto.Response.StatusCode);
         Assert.NotNull(resultado.Problema);
         Assert.Equal(StatusCodes.Status400BadRequest, resultado.Problema!.Status);
-    }
-
-    [Fact]
-    public async Task InvokeAsync_TurnoNoModificable_Responde409()
-    {
-        // Act
-        ResultadoMiddleware resultado = await EjecutarAsync(
-            new TurnoNoModificableException("Solo se pueden modificar turnos en estado Pendiente."));
-
-        // Assert
-        Assert.Equal(StatusCodes.Status409Conflict, resultado.Contexto.Response.StatusCode);
-        Assert.Equal("application/problem+json", resultado.Contexto.Response.ContentType);
-        Assert.NotNull(resultado.Problema);
-        Assert.Equal(StatusCodes.Status409Conflict, resultado.Problema!.Status);
-        Assert.Equal("Turno no modificable", resultado.Problema.Title);
+        Assert.Equal("Petición inválida", resultado.Problema.Title);
     }
 
     [Fact]

@@ -5,7 +5,7 @@ using global::CapaAplicacion.Mappers;
 using global::ProyectoOdontologia.CapaAplicacion.DtosInput;
 using global::ProyectoOdontologia.CapaAplicacion.DtosOutput;
 using global::CapaDominio.Entidades;
-using CapaDominio.Excepciones;
+using ProyectoOdontologia.CapaAplicacion.Excepciones;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -91,7 +91,7 @@ public class OdontologoService : IOdontologoService
 
         if (odontologo == null)
         {
-            throw new OdontologoNoEncontradoException(id);
+            throw new RecursoNoEncontradoException(id);
         }
 
         return OdontologoMapper.Map(odontologo);
@@ -116,7 +116,7 @@ public class OdontologoService : IOdontologoService
 
             if (odontologoExistente == null)
             {
-                throw new OdontologoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
             }
 
             Odontologo odontologoActualizado = new Odontologo(
@@ -154,14 +154,14 @@ public class OdontologoService : IOdontologoService
 
             if (existente == null)
             {
-                throw new OdontologoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
             }
 
             bool eliminado = await _repositorioOdontologo.EliminarOdontologo(id);
 
             if (!eliminado)
             {
-                throw new OdontologoNoEncontradoException(id);
+                throw new RecursoNoEncontradoException(id);
             }
 
             if (transaccionPropia)

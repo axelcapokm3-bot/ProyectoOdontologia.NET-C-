@@ -1,7 +1,7 @@
 namespace ProyectoOdontologia.Tests.Servicios;
 
 using global::CapaDominio.Entidades;
-using global::CapaDominio.Excepciones;
+using global::ProyectoOdontologia.CapaAplicacion.Excepciones;
 using Moq;
 using ProyectoOdontologia.CapaAplicacion.DtosInput;
 using ProyectoOdontologia.CapaAplicacion.DtosOutput;
@@ -61,7 +61,7 @@ public class UsuarioAdminServiceCambiarRolTests
             .ReturnsAsync(usuario);
 
         // Act & Assert
-        await Assert.ThrowsAsync<DomainException>(
+        await Assert.ThrowsAsync<AplicacionException>(
             () => _servicio.CambiarRolUsuarioAsync(1, RolUsuario.Paciente));
     }
 
@@ -76,7 +76,7 @@ public class UsuarioAdminServiceCambiarRolTests
             .ReturnsAsync(admin);
 
         // Act & Assert
-        await Assert.ThrowsAsync<DomainException>(
+        await Assert.ThrowsAsync<AplicacionException>(
             () => _servicio.CambiarRolUsuarioAsync(1, RolUsuario.Paciente));
     }
 }
